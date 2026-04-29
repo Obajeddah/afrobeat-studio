@@ -1,4 +1,18 @@
 import type { Genre, Mood, SongLyrics, SubscriptionTier } from "./types";
+import { getDeviceToken, getDeviceTokenSync } from "./device";
+
+// Wrapper around fetch that injects the persistent device token on every
+// API call. Used by the server to dedupe free-preview attempts even when
+// the IP changes (e.g. mobile → wifi switch).
+export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const token = getDeviceTokenSync() ?? (await getDeviceToken());
+  const headers = new Headers(init.headers ?? {});
+  if (!headers.has("X-Device-Token")) headers.set("X-Device-Token", token);
+  return fetch(input, { ...init, headers });
+}
+
+// Warm the device token early so subsequent calls can use the sync getter.
+void getDeviceToken();
 
 export interface SongwriterPayload {
   title: string;
@@ -132,7 +146,7 @@ export async function generateSongwriterPayload(input: {
   hook?: string;
   artistName?: string;
 }): Promise<SongwriterPayload> {
-  const res = await fetch(`${getApiBaseUrl()}/api/songwriter`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/songwriter`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
@@ -155,7 +169,7 @@ export async function composeMusic(input: {
   durationMs?: number;
   subscriptionTier?: SubscriptionTier;
 }): Promise<ComposeMusicResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/api/compose-music`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/compose-music`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
@@ -181,7 +195,7 @@ export async function composeMusic(input: {
 }
 
 export async function getUsage(): Promise<UsageResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/api/usage`);
+  const res = await apiFetch(`${getApiBaseUrl()}/api/usage`);
   if (!res.ok) {
     const { message } = await parseError(res, `Usage fetch failed (${res.status})`);
     throw new Error(message);
@@ -196,7 +210,7 @@ export async function initiatePayment(input: {
   phone?: string;
   redirectUrl: string;
 }): Promise<InitiatePaymentResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/api/payments/initiate`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/payments/initiate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
@@ -216,7 +230,7 @@ export async function initiatePayment(input: {
 }
 
 export async function verifyPayment(transactionId: string): Promise<VerifyPaymentResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/api/payments/verify`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/payments/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ transactionId }),
@@ -236,7 +250,7 @@ export async function initiatePaystack(input: {
   currency?: string;
   redirectUrl: string;
 }): Promise<InitiatePaystackResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/api/payments/paystack/initiate`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/payments/paystack/initiate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
@@ -256,7 +270,7 @@ export async function initiatePaystack(input: {
 }
 
 export async function verifyPaystack(reference: string): Promise<VerifyPaystackResponse> {
-  const res = await fetch(`${getApiBaseUrl()}/api/payments/paystack/verify`, {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/payments/paystack/verify`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reference }),
