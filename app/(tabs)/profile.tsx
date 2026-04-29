@@ -1,11 +1,14 @@
 import { Feather } from "@expo/vector-icons";
+import * as Linking from "expo-linking";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React from "react";
 import {
+  Alert,
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -42,6 +45,80 @@ export default function ProfileScreen() {
           (1000 * 60 * 60 * 24),
       )
     : 0;
+
+  // ---- Action handlers for every row in the profile screen --------------
+  const onEditProfile = () => router.push("/profile/edit");
+
+  const onStartKYC = () => {
+    Alert.alert(
+      "Verify your identity",
+      "KYC review takes ~24 hours. We'll need a government ID and a selfie. Continue?",
+      [
+        { text: "Not now", style: "cancel" },
+        {
+          text: "Start verification",
+          onPress: () =>
+            Alert.alert(
+              "Verification started",
+              "We've queued your KYC review. You'll get a notification when it's complete.",
+            ),
+        },
+      ],
+    );
+  };
+
+  const onInviteCollaborators = async () => {
+    try {
+      await Share.share({
+        message:
+          `Come make music with me on Afrobeat Studio — ` +
+          `we can split royalties and release together. ` +
+          `Use my code: ${profile.stageName.replace(/\s+/g, "").toUpperCase()}`,
+      });
+    } catch {
+      /* user dismissed */
+    }
+  };
+
+  const onAnalytics = () => router.push("/(tabs)/earnings");
+
+  const onSyncMarketplace = () => {
+    if (tier.tier !== "Mogul") {
+      Alert.alert(
+        "Mogul plan required",
+        "Sync licensing is part of the Mogul tier. Upgrade to license your tracks for film, TV and ads.",
+        [
+          { text: "Maybe later", style: "cancel" },
+          { text: "See Mogul", onPress: () => router.push("/subscription") },
+        ],
+      );
+      return;
+    }
+    Alert.alert(
+      "Sync licensing",
+      "Your catalogue is being submitted to our sync partners. Briefs land in your inbox weekly.",
+    );
+  };
+
+  const openLink = async (url: string, fallbackTitle: string) => {
+    try {
+      const ok = await Linking.canOpenURL(url);
+      if (ok) {
+        await Linking.openURL(url);
+        return;
+      }
+    } catch {
+      /* fall through to alert */
+    }
+    Alert.alert(fallbackTitle, url);
+  };
+
+  const onHelpCenter = () =>
+    openLink("https://afrobeatstudio.app/help", "Help center");
+  const onContactSupport = () =>
+    openLink("mailto:support@afrobeatstudio.app", "Contact support");
+  const onTerms = () =>
+    openLink("https://afrobeatstudio.app/terms", "Terms & royalty policy");
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -157,6 +234,7 @@ export default function ProfileScreen() {
               icon="user"
               label="Edit artist profile"
               caption={profile.stageName}
+              onPress={onEditProfile}
             />
             <Divider />
             <ListRow
@@ -181,6 +259,7 @@ export default function ProfileScreen() {
               label="Verify your identity (KYC)"
               caption="Required for distribution above ₦50,000/month"
               actionLabel="Start"
+              onPress={onStartKYC}
             />
             <Divider />
             <ListRow icon="bell" label="Notifications" toggle defaultOn />
@@ -204,12 +283,14 @@ export default function ProfileScreen() {
               icon="users"
               label="Invite collaborators"
               caption="Share splits with producers, writers & features"
+              onPress={onInviteCollaborators}
             />
             <Divider />
             <ListRow
               icon="bar-chart-2"
               label="Analytics deep-dive"
               caption="Listener demographics, cities, retention"
+              onPress={onAnalytics}
             />
             <Divider />
             <ListRow
@@ -217,6 +298,7 @@ export default function ProfileScreen() {
               label="Sync licensing marketplace"
               caption="License your tracks for film, TV, ads"
               badge="Mogul"
+              onPress={onSyncMarketplace}
             />
           </View>
         </View>
@@ -234,11 +316,19 @@ export default function ProfileScreen() {
               },
             ]}
           >
-            <ListRow icon="help-circle" label="Help center" />
+            <ListRow icon="help-circle" label="Help center" onPress={onHelpCenter} />
             <Divider />
-            <ListRow icon="message-circle" label="Contact support" />
+            <ListRow
+              icon="message-circle"
+              label="Contact support"
+              onPress={onContactSupport}
+            />
             <Divider />
-            <ListRow icon="file-text" label="Terms & royalty policy" />
+            <ListRow
+              icon="file-text"
+              label="Terms & royalty policy"
+              onPress={onTerms}
+            />
           </View>
         </View>
 
