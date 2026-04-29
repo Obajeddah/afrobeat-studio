@@ -27,7 +27,6 @@ import {
   PaymentNotConfiguredError,
   verifyPayment,
   verifyPaystack,
-  type PaymentProvider,
   type PricingResponse,
   type TierPriceDTO,
 } from "@/lib/api";
@@ -53,7 +52,6 @@ export default function SubscriptionScreen() {
     subscription.tier === "Free" ? "Riser" : subscription.tier,
   );
   const [submitting, setSubmitting] = useState(false);
-  const [provider, setProvider] = useState<PaymentProvider>("paystack");
   const [pricing, setPricing] = useState<PricingResponse | null>(null);
   const [currency, setCurrency] = useState<string | null>(null);
 
@@ -104,7 +102,9 @@ export default function SubscriptionScreen() {
 
     setSubmitting(true);
     try {
-      if (provider === "paystack") {
+      // Provider selection is hidden from the UI — try the primary processor
+      // first and silently fall back to the alternate if it isn't configured.
+      try {
         const init = await initiatePaystack({
           tier: selectedTier,
           email: profile.email || "artist@example.com",
@@ -112,7 +112,6 @@ export default function SubscriptionScreen() {
           currency: currency ?? undefined,
           redirectUrl: PAYMENT_RETURN_URL,
         });
-
         const result = await WebBrowser.openAuthSessionAsync(
           init.checkoutUrl,
           PAYMENT_RETURN_URL,
@@ -127,7 +126,7 @@ export default function SubscriptionScreen() {
         if (!reference) {
           notify(
             "Payment not completed",
-            "Paystack didn't return a reference. If you were charged, contact support.",
+            "We didn't receive a payment reference. If you were charged, contact support.",
           );
           return;
         }
@@ -141,9 +140,11 @@ export default function SubscriptionScreen() {
         }
         activateLocally(selectedTier);
         return;
+      } catch (primaryErr) {
+        if (!(primaryErr instanceof PaymentNotConfiguredError)) throw primaryErr;
       }
 
-      // Flutterwave path
+      // Fallback path
       const init = await initiatePayment({
         tier: selectedTier,
         email: profile.email || "artist@example.com",
@@ -165,7 +166,7 @@ export default function SubscriptionScreen() {
       const transactionId = url.searchParams.get("transaction_id");
 
       if (status !== "successful" || !transactionId) {
-        notify("Payment not completed", "Flutterwave reported the payment did not finish.");
+        notify("Payment not completed", "The payment didn't finish.");
         return;
       }
 
@@ -182,7 +183,7 @@ export default function SubscriptionScreen() {
       if (err instanceof PaymentNotConfiguredError) {
         notify(
           "Payments not connected yet",
-          `${provider === "paystack" ? "Paystack" : "Flutterwave"} isn't connected on this build. We'll activate the plan locally so you can keep testing.`,
+          "Card payments aren't connected on this build. We'll activate the plan locally so you can keep testing.",
         );
         activateLocally(selectedTier);
         return;
@@ -395,69 +396,58 @@ export default function SubscriptionScreen() {
           </View>
         </View>
 
-        {/* Payment provider toggle */}
-        <View>
-          <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
-            Pay with
-          </Text>
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
-            {(
-              [
-                { key: "paystack", label: "Paystack", color: "#00C3F7" },
-                { key: "flutterwave", label: "Flutterwave", color: "#F5A623" },
-              ] as const
-            ).map((opt) => {
-              const active = provider === opt.key;
-              return (
-                <Pressable
-                  key={opt.key}
-                  onPress={() => setProvider(opt.key)}
-                  style={[
-                    styles.providerCard,
-                    {
-                      flex: 1,
-                      backgroundColor: active ? opt.color + "15" : colors.card,
-                      borderColor: active ? opt.color : colors.border,
-                      borderWidth: active ? 1.5 : 1,
-                      borderRadius: colors.radius,
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.providerIcon,
-                      { backgroundColor: opt.color + "22" },
-                    ]}
-                  >
-                    <Feather name="credit-card" size={16} color={opt.color} />
-                  </View>
-                  <Text
-                    style={[styles.providerLabel, { color: colors.foreground }]}
-                  >
-                    {opt.label}
-                  </Text>
-                  {active ? (
-                    <Feather
-                      name="check-circle"
-                      size={16}
-                      color={opt.color}
-                      style={{ marginLeft: "auto" }}
-                    />
-                  ) : null}
-                </Pressable>
-              );
-            })}
+        {/* Payment methods — provider-neutral copy */}
+        <View
+          style={[
+            styles.payCard,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderRadius: colors.radius,
+            },
+          ]}
+        >
+          <View style={styles.payHead}>
+            <View
+              style={[
+                styles.providerIcon,
+                { backgroundColor: colors.primary + "22" },
+              ]}
+            >
+              <Feather name="credit-card" size={16} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.providerLabel, { color: colors.foreground }]}>
+                Secure card payment
+              </Text>
+              <Text
+                style={[styles.providerSub, { color: colors.mutedForeground }]}
+              >
+                Card, bank transfer, USSD or mobile money — billed in your local
+                currency.
+              </Text>
+            </View>
           </View>
-          <Text
-            style={[
-              styles.providerSub,
-              { color: colors.mutedForeground, marginTop: 10 },
-            ]}
-          >
-            {provider === "paystack"
-              ? "Card, bank transfer, USSD or mobile money. Charged in NGN, GHS, ZAR, KES or USD."
-              : "Card, bank transfer, USSD or mobile money — strongest reach across Francophone Africa."}
-          </Text>
+          <View style={styles.payBadges}>
+            {["Verve", "Visa", "Mastercard", "USSD", "Mobile Money"].map((b) => (
+              <View
+                key={b}
+                style={[
+                  styles.payBadge,
+                  {
+                    backgroundColor: colors.input,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[styles.payBadgeText, { color: colors.foreground }]}
+                >
+                  {b}
+                </Text>
+              </View>
+            ))}
+          </View>
         </View>
 
         <Text style={[styles.fineprint, { color: colors.mutedForeground }]}>
@@ -632,11 +622,30 @@ const styles = StyleSheet.create({
     flex: 1,
     lineHeight: 19,
   },
-  providerCard: {
+  payCard: {
+    padding: 16,
+    borderWidth: 1,
+    gap: 14,
+  },
+  payHead: {
     flexDirection: "row",
+    gap: 12,
     alignItems: "center",
-    gap: 10,
-    padding: 14,
+  },
+  payBadges: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  payBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  payBadgeText: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 11,
   },
   providerIcon: {
     width: 32,
