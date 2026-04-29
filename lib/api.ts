@@ -45,6 +45,43 @@ export interface VerifyPaymentResponse {
   customerEmail?: string;
 }
 
+export interface InitiatePaystackResponse {
+  provider: "paystack";
+  reference: string;
+  tier: SubscriptionTier;
+  amount: number;
+  currency: string;
+  checkoutUrl: string;
+}
+
+export interface VerifyPaystackResponse {
+  provider: "paystack";
+  verified: boolean;
+  tier?: SubscriptionTier;
+  amount?: number | null;
+  currency?: string;
+  reference?: string;
+  customerEmail?: string;
+}
+
+export interface TierPriceDTO {
+  tier: SubscriptionTier;
+  usd: number;
+  amount: number;
+  currency: string;
+  symbol: string;
+  display: string;
+}
+
+export interface PricingResponse {
+  currency: string;
+  symbol: string;
+  tiers: TierPriceDTO[];
+  supported: { code: string; symbol: string }[];
+}
+
+export type PaymentProvider = "paystack" | "flutterwave";
+
 export class QuotaExceededError extends Error {
   tier: string;
   used: number;
@@ -189,4 +226,72 @@ export async function verifyPayment(transactionId: string): Promise<VerifyPaymen
     throw new Error(message);
   }
   return (await res.json()) as VerifyPaymentResponse;
+}
+
+export async function initiatePaystack(input: {
+  tier: SubscriptionTier;
+  email: string;
+  fullName?: string;
+  phone?: string;
+  currency?: string;
+  redirectUrl: string;
+}): Promise<InitiatePaystackResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/payments/paystack/initiate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 503) {
+    const { body, message } = await parseError(res, "Payment not configured");
+    const errCode = (body as { error?: string } | null)?.error;
+    if (errCode === "payment_not_configured") {
+      throw new PaymentNotConfiguredError(message);
+    }
+  }
+  if (!res.ok) {
+    const { message } = await parseError(res, `Payment initiation failed (${res.status})`);
+    throw new Error(message);
+  }
+  return (await res.json()) as InitiatePaystackResponse;
+}
+
+export async function verifyPaystack(reference: string): Promise<VerifyPaystackResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/payments/paystack/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reference }),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, `Payment verification failed (${res.status})`);
+    throw new Error(message);
+  }
+  return (await res.json()) as VerifyPaystackResponse;
+}
+
+// Best-effort country / currency detection that works on web + Hermes RN.
+function detectLocale(): { country?: string; currency?: string } {
+  try {
+    const fmt = new Intl.NumberFormat();
+    const opts = fmt.resolvedOptions();
+    const locale = opts.locale; // e.g. "en-NG"
+    const parts = locale.split("-");
+    const country = parts.length > 1 ? parts[1].toUpperCase() : undefined;
+    return { country };
+  } catch {
+    return {};
+  }
+}
+
+export async function getPricing(opts?: { currency?: string }): Promise<PricingResponse> {
+  const detected = detectLocale();
+  const params = new URLSearchParams();
+  if (opts?.currency) params.set("currency", opts.currency);
+  else if (detected.country) params.set("country", detected.country);
+  const url = `${getApiBaseUrl()}/api/pricing${params.toString() ? "?" + params.toString() : ""}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    const { message } = await parseError(res, `Pricing fetch failed (${res.status})`);
+    throw new Error(message);
+  }
+  return (await res.json()) as PricingResponse;
 }

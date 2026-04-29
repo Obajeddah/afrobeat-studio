@@ -3,7 +3,7 @@ import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -21,11 +21,16 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import {
+  getPricing,
   initiatePayment,
+  initiatePaystack,
   PaymentNotConfiguredError,
   verifyPayment,
+  verifyPaystack,
+  type PaymentProvider,
+  type PricingResponse,
+  type TierPriceDTO,
 } from "@/lib/api";
-import { formatNgn } from "@/lib/format";
 import { SUB_TIERS } from "@/lib/seed";
 import type { SubscriptionTier } from "@/lib/types";
 
@@ -48,8 +53,39 @@ export default function SubscriptionScreen() {
     subscription.tier === "Free" ? "Riser" : subscription.tier,
   );
   const [submitting, setSubmitting] = useState(false);
+  const [provider, setProvider] = useState<PaymentProvider>("paystack");
+  const [pricing, setPricing] = useState<PricingResponse | null>(null);
+  const [currency, setCurrency] = useState<string | null>(null);
+
+  // Pull localised pricing once on mount, then refresh when the user picks a
+  // different currency from the chip row below the price card.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await getPricing(currency ? { currency } : undefined);
+        if (cancelled) return;
+        setPricing(data);
+        if (!currency) setCurrency(data.currency);
+      } catch {
+        // Network failures are non-fatal — we fall back to the USD copy on the
+        // tier objects.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [currency]);
+
+  const priceMap = useMemo(() => {
+    const m: Record<string, TierPriceDTO> = {};
+    if (pricing) for (const p of pricing.tiers) m[p.tier] = p;
+    return m;
+  }, [pricing]);
 
   const tier = SUB_TIERS.find((t) => t.tier === selectedTier)!;
+  const tierPrice = priceMap[selectedTier];
+  const tierPriceLabel = tierPrice?.display ?? tier.fallbackPrice;
 
   const activateLocally = (next: SubscriptionTier) => {
     setSubscriptionTier(next);
@@ -68,6 +104,46 @@ export default function SubscriptionScreen() {
 
     setSubmitting(true);
     try {
+      if (provider === "paystack") {
+        const init = await initiatePaystack({
+          tier: selectedTier,
+          email: profile.email || "artist@example.com",
+          fullName: profile.stageName || "Artist",
+          currency: currency ?? undefined,
+          redirectUrl: PAYMENT_RETURN_URL,
+        });
+
+        const result = await WebBrowser.openAuthSessionAsync(
+          init.checkoutUrl,
+          PAYMENT_RETURN_URL,
+        );
+        if (result.type !== "success" || !result.url) {
+          notify("Payment cancelled", "You closed the checkout before paying.");
+          return;
+        }
+        const url = new URL(result.url);
+        const reference =
+          url.searchParams.get("reference") ?? url.searchParams.get("trxref");
+        if (!reference) {
+          notify(
+            "Payment not completed",
+            "Paystack didn't return a reference. If you were charged, contact support.",
+          );
+          return;
+        }
+        const verify = await verifyPaystack(reference);
+        if (!verify.verified || verify.tier !== selectedTier) {
+          notify(
+            "Verification failed",
+            "We couldn't confirm the payment. If you were charged, contact support and we'll fix it.",
+          );
+          return;
+        }
+        activateLocally(selectedTier);
+        return;
+      }
+
+      // Flutterwave path
       const init = await initiatePayment({
         tier: selectedTier,
         email: profile.email || "artist@example.com",
@@ -79,7 +155,6 @@ export default function SubscriptionScreen() {
         init.checkoutUrl,
         PAYMENT_RETURN_URL,
       );
-
       if (result.type !== "success" || !result.url) {
         notify("Payment cancelled", "You closed the checkout before paying.");
         return;
@@ -102,13 +177,12 @@ export default function SubscriptionScreen() {
         );
         return;
       }
-
       activateLocally(selectedTier);
     } catch (err) {
       if (err instanceof PaymentNotConfiguredError) {
         notify(
           "Payments not connected yet",
-          "Flutterwave isn't connected on this build. We'll activate the plan locally so you can keep testing.",
+          `${provider === "paystack" ? "Paystack" : "Flutterwave"} isn't connected on this build. We'll activate the plan locally so you can keep testing.`,
         );
         activateLocally(selectedTier);
         return;
@@ -145,8 +219,8 @@ export default function SubscriptionScreen() {
             Make more.{"\n"}Earn more.{"\n"}Own more.
           </Text>
           <Text style={styles.heroSub}>
-            Built for African artists who plan to go global. No setup fees, no hidden
-            cuts — just pure leverage for your music career.
+            Built for African artists going global. $20/mo Mogul plan, billed in
+            your local currency. No setup fees, no hidden cuts.
           </Text>
         </LinearGradient>
 
@@ -159,6 +233,8 @@ export default function SubscriptionScreen() {
           {SUB_TIERS.map((t) => {
             const isSelected = selectedTier === t.tier;
             const isCurrent = subscription.tier === t.tier;
+            const localPrice = priceMap[t.tier];
+            const display = localPrice?.display ?? t.fallbackPrice;
             return (
               <Pressable
                 key={t.tier}
@@ -204,7 +280,7 @@ export default function SubscriptionScreen() {
                   ) : null}
                 </View>
                 <Text style={[styles.tierPrice, { color: colors.foreground }]}>
-                  {t.priceNgn === 0 ? "Free" : formatNgn(t.priceNgn)}
+                  {display}
                 </Text>
                 <Text
                   style={[
@@ -212,7 +288,7 @@ export default function SubscriptionScreen() {
                     { color: colors.mutedForeground },
                   ]}
                 >
-                  {t.cadence}
+                  {t.usd > 0 ? `${t.cadence} · ~$${t.usd} USD` : t.cadence}
                 </Text>
                 <View
                   style={[
@@ -245,6 +321,46 @@ export default function SubscriptionScreen() {
             );
           })}
         </ScrollView>
+
+        {/* Currency picker */}
+        {pricing && pricing.supported.length > 1 ? (
+          <View>
+            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+              Show prices in
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, paddingTop: 8 }}
+            >
+              {pricing.supported.map((c) => {
+                const active = (currency ?? pricing.currency) === c.code;
+                return (
+                  <Pressable
+                    key={c.code}
+                    onPress={() => setCurrency(c.code)}
+                    style={[
+                      styles.currencyChip,
+                      {
+                        backgroundColor: active ? colors.primary : colors.card,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.currencyChipText,
+                        { color: active ? "white" : colors.foreground },
+                      ]}
+                    >
+                      {c.symbol} {c.code}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
 
         {/* Selected plan details */}
         <View
@@ -279,59 +395,74 @@ export default function SubscriptionScreen() {
           </View>
         </View>
 
-        {/* Flutterwave card */}
-        <View
-          style={[
-            styles.payCard,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              borderRadius: colors.radius,
-            },
-          ]}
-        >
-          <View style={styles.payHead}>
-            <View
-              style={[styles.payIcon, { backgroundColor: "#F5A623" + "22" }]}
-            >
-              <Feather name="credit-card" size={16} color="#F5A623" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.payTitle, { color: colors.foreground }]}>
-                Pay with Flutterwave
-              </Text>
-              <Text style={[styles.paySub, { color: colors.mutedForeground }]}>
-                Card, bank transfer, USSD, or mobile money — all in Naira
-              </Text>
-            </View>
-          </View>
-          <View style={styles.payBadges}>
-            {["Verve", "Visa", "Mastercard", "USSD", "Mobile Money"].map(
-              (b) => (
-                <View
-                  key={b}
+        {/* Payment provider toggle */}
+        <View>
+          <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+            Pay with
+          </Text>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
+            {(
+              [
+                { key: "paystack", label: "Paystack", color: "#00C3F7" },
+                { key: "flutterwave", label: "Flutterwave", color: "#F5A623" },
+              ] as const
+            ).map((opt) => {
+              const active = provider === opt.key;
+              return (
+                <Pressable
+                  key={opt.key}
+                  onPress={() => setProvider(opt.key)}
                   style={[
-                    styles.payBadge,
+                    styles.providerCard,
                     {
-                      backgroundColor: colors.input,
-                      borderColor: colors.border,
+                      flex: 1,
+                      backgroundColor: active ? opt.color + "15" : colors.card,
+                      borderColor: active ? opt.color : colors.border,
+                      borderWidth: active ? 1.5 : 1,
+                      borderRadius: colors.radius,
                     },
                   ]}
                 >
-                  <Text
-                    style={[styles.payBadgeText, { color: colors.foreground }]}
+                  <View
+                    style={[
+                      styles.providerIcon,
+                      { backgroundColor: opt.color + "22" },
+                    ]}
                   >
-                    {b}
+                    <Feather name="credit-card" size={16} color={opt.color} />
+                  </View>
+                  <Text
+                    style={[styles.providerLabel, { color: colors.foreground }]}
+                  >
+                    {opt.label}
                   </Text>
-                </View>
-              ),
-            )}
+                  {active ? (
+                    <Feather
+                      name="check-circle"
+                      size={16}
+                      color={opt.color}
+                      style={{ marginLeft: "auto" }}
+                    />
+                  ) : null}
+                </Pressable>
+              );
+            })}
           </View>
+          <Text
+            style={[
+              styles.providerSub,
+              { color: colors.mutedForeground, marginTop: 10 },
+            ]}
+          >
+            {provider === "paystack"
+              ? "Card, bank transfer, USSD or mobile money. Charged in NGN, GHS, ZAR, KES or USD."
+              : "Card, bank transfer, USSD or mobile money — strongest reach across Francophone Africa."}
+          </Text>
         </View>
 
         <Text style={[styles.fineprint, { color: colors.mutedForeground }]}>
           Cancel anytime. Renews monthly. Royalty payouts processed weekly to
-          your linked Flutterwave-verified account.
+          your linked verified account.
         </Text>
       </ScrollView>
 
@@ -351,11 +482,11 @@ export default function SubscriptionScreen() {
               ? "Opening checkout..."
               : subscription.tier === selectedTier
                 ? `You're on ${selectedTier}`
-                : tier.priceNgn === 0
+                : selectedTier === "Free"
                   ? "Switch to Free"
-                  : `Subscribe · ${formatNgn(tier.priceNgn)}/mo`
+                  : `Subscribe · ${tierPriceLabel}/mo`
           }
-          icon={tier.priceNgn === 0 ? "check" : "credit-card"}
+          icon={selectedTier === "Free" ? "check" : "credit-card"}
           variant="gold"
           size="lg"
           onPress={() => {
@@ -415,6 +546,12 @@ const styles = StyleSheet.create({
     marginTop: 12,
     lineHeight: 20,
   },
+  sectionLabel: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 11,
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
   tierCard: {
     width: 200,
     padding: 16,
@@ -458,6 +595,16 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     fontSize: 12,
   },
+  currencyChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  currencyChipText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 12,
+  },
   detailCard: {
     padding: 18,
     borderWidth: 1,
@@ -485,47 +632,27 @@ const styles = StyleSheet.create({
     flex: 1,
     lineHeight: 19,
   },
-  payCard: {
-    padding: 16,
-    borderWidth: 1,
-    gap: 14,
-  },
-  payHead: {
+  providerCard: {
     flexDirection: "row",
-    gap: 12,
     alignItems: "center",
+    gap: 10,
+    padding: 14,
   },
-  payIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  providerIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
   },
-  payTitle: {
+  providerLabel: {
     fontFamily: "Inter_700Bold",
     fontSize: 14,
   },
-  paySub: {
+  providerSub: {
     fontFamily: "Inter_500Medium",
     fontSize: 12,
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  payBadges: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  payBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  payBadgeText: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 11,
+    lineHeight: 17,
   },
   fineprint: {
     fontFamily: "Inter_500Medium",
