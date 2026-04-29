@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Afrobeat Studio",
-    "slug": "afrobeat-studio",
+    "name": "Afrobeats studio",
+    "slug": "afrobeatsstudio",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "afrobeat-studio",
+    "scheme": "afrobeatsstudio",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
@@ -14,9 +14,12 @@
       "backgroundColor": "#0a0014"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.afrobeatsstudio.app"
     },
-    "android": {},
+    "android": {
+      "package": "com.afrobeatsstudio.app"
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
