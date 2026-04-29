@@ -41,6 +41,7 @@ export interface Track {
   arrangement?: string;
   instrumentation?: string[];
   marketingBlurb?: string;
+  audioUrl?: string;
   status: TrackStatus;
   createdAt: number;
   plays: number;

@@ -14,18 +14,25 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AudioPlayer } from "@/components/AudioPlayer";
 import { Cover, CoverCount } from "@/components/Cover";
 import { Pill } from "@/components/Pill";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useApp, useTierLimits } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
-import { generateSongwriterPayload, type SongwriterPayload } from "@/lib/api";
+import {
+  composeMusic,
+  generateSongwriterPayload,
+  getAbsoluteAudioUrl,
+  type SongwriterPayload,
+} from "@/lib/api";
 import { formatDuration } from "@/lib/format";
 import { GENRES, MOODS } from "@/lib/seed";
 import type { Genre, Mood } from "@/lib/types";
 
 type Step = "brief" | "generating" | "preview";
+type Stage = "writing" | "producing";
 
 export default function CreateScreen() {
   const colors = useColors();
@@ -47,8 +54,10 @@ export default function CreateScreen() {
   const [prompt, setPrompt] = useState(params.prompt || "");
   const [hook, setHook] = useState("");
   const [coverIndex, setCoverIndex] = useState(0);
+  const [stage, setStage] = useState<Stage>("writing");
   const [progress, setProgress] = useState(0);
   const [generated, setGenerated] = useState<SongwriterPayload | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const totalCovers = CoverCount();
@@ -57,28 +66,54 @@ export default function CreateScreen() {
 
   useEffect(() => {
     if (step !== "generating") return;
+    setStage("writing");
     setProgress(0);
     setError(null);
+    setAudioUrl(null);
     const myRequest = ++requestRef.current;
-    const start = Date.now();
 
-    // Smooth ramp; the API call usually returns in 4-12s. We ease toward 92% then complete on resolve.
+    let stageStart = Date.now();
     const interval = setInterval(() => {
-      const elapsed = (Date.now() - start) / 1000;
-      const eased = 1 - Math.exp(-elapsed / 6);
+      const elapsed = (Date.now() - stageStart) / 1000;
+      const eased = 1 - Math.exp(-elapsed / 12);
       setProgress(Math.min(0.92, eased));
-    }, 120);
+    }, 150);
 
-    generateSongwriterPayload({
-      prompt,
-      genre,
-      mood,
-      hook: hook || undefined,
-      artistName: profile.stageName,
-    })
-      .then((payload) => {
+    (async () => {
+      try {
+        // Stage 1: write the song
+        const songwriterPayload = await generateSongwriterPayload({
+          prompt,
+          genre,
+          mood,
+          hook: hook || undefined,
+          artistName: profile.stageName,
+        });
         if (myRequest !== requestRef.current) return;
-        setGenerated(payload);
+
+        setGenerated(songwriterPayload);
+        if (Platform.OS !== "web") {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        }
+
+        // Stage 2: produce the audio
+        setStage("producing");
+        setProgress(0);
+        stageStart = Date.now();
+
+        const compose = await composeMusic({
+          prompt,
+          genre,
+          mood,
+          bpm: songwriterPayload.bpm,
+          arrangement: songwriterPayload.arrangement,
+          instrumentation: songwriterPayload.instrumentation,
+          lyrics: songwriterPayload.lyrics,
+          durationMs: 30000,
+        });
+        if (myRequest !== requestRef.current) return;
+
+        setAudioUrl(getAbsoluteAudioUrl(compose.audioUrl));
         setProgress(1);
         if (Platform.OS !== "web") {
           void Haptics.notificationAsync(
@@ -87,11 +122,11 @@ export default function CreateScreen() {
         }
         setTimeout(() => {
           if (myRequest === requestRef.current) setStep("preview");
-        }, 350);
-      })
-      .catch((err: Error) => {
+        }, 400);
+      } catch (err) {
         if (myRequest !== requestRef.current) return;
-        setError(err.message || "Generation failed");
+        const message = err instanceof Error ? err.message : "Generation failed";
+        setError(message);
         setProgress(0);
         if (Platform.OS !== "web") {
           void Haptics.notificationAsync(
@@ -100,8 +135,9 @@ export default function CreateScreen() {
         }
         setTimeout(() => {
           if (myRequest === requestRef.current) setStep("brief");
-        }, 1500);
-      });
+        }, 2000);
+      }
+    })();
 
     return () => {
       clearInterval(interval);
@@ -132,6 +168,7 @@ export default function CreateScreen() {
       arrangement: generated.arrangement,
       instrumentation: generated.instrumentation,
       marketingBlurb: generated.marketingBlurb,
+      audioUrl: audioUrl ?? undefined,
     });
     router.replace(`/track/${t.id}`);
   };
@@ -139,6 +176,7 @@ export default function CreateScreen() {
   const handleRegen = () => {
     setCoverIndex((coverIndex + 1) % totalCovers);
     setGenerated(null);
+    setAudioUrl(null);
     setStep("generating");
   };
 
@@ -179,6 +217,7 @@ export default function CreateScreen() {
 
         {step === "generating" ? (
           <GeneratingStep
+            stage={stage}
             progress={progress}
             genre={genre}
             mood={mood}
@@ -194,6 +233,7 @@ export default function CreateScreen() {
             mood={mood}
             coverIndex={coverIndex}
             artistName={profile.stageName}
+            audioUrl={audioUrl}
           />
         ) : null}
       </ScrollView>
@@ -387,12 +427,14 @@ function BriefStep({
 }
 
 function GeneratingStep({
+  stage,
   progress,
   genre,
   mood,
   prompt,
   error,
 }: {
+  stage: Stage;
   progress: number;
   genre: Genre;
   mood: Mood;
@@ -400,17 +442,24 @@ function GeneratingStep({
   error: string | null;
 }) {
   const colors = useColors();
-  const stages = [
+  const writingStages = [
     "Studying your brief",
     "Sketching melody & BPM",
-    "Writing the verse",
-    "Crafting the chorus hook",
+    "Writing verses & chorus",
     "Producing arrangement notes",
   ];
+  const producingStages = [
+    "Loading instruments",
+    "Recording the groove",
+    "Layering vocals",
+    "Mixing & mastering",
+  ];
+  const stages = stage === "writing" ? writingStages : producingStages;
   const currentStage = Math.min(
     stages.length - 1,
     Math.floor(progress * stages.length),
   );
+  const stageHeading = stage === "writing" ? "Writing your song" : "Producing the audio";
 
   return (
     <View style={{ alignItems: "center", paddingVertical: 30, gap: 24 }}>
@@ -437,6 +486,9 @@ function GeneratingStep({
         </View>
       </View>
       <View style={{ alignItems: "center", gap: 6 }}>
+        <Text style={[styles.genStageHead, { color: colors.primary }]}>
+          {error ? "" : stageHeading}
+        </Text>
         <Text style={[styles.genTitle, { color: colors.foreground }]}>
           {error ? "Something went wrong" : stages[currentStage]}
         </Text>
@@ -508,12 +560,14 @@ function PreviewStep({
   mood,
   coverIndex,
   artistName,
+  audioUrl,
 }: {
   payload: SongwriterPayload;
   genre: Genre;
   mood: Mood;
   coverIndex: number;
   artistName: string;
+  audioUrl: string | null;
 }) {
   const colors = useColors();
   return (
@@ -528,52 +582,27 @@ function PreviewStep({
         </Text>
       </View>
 
-      {/* Player mock */}
-      <View
-        style={[
-          styles.player,
-          {
-            backgroundColor: colors.card,
-            borderColor: colors.border,
-            borderRadius: colors.radius,
-          },
-        ]}
-      >
-        <View style={[styles.waveform, { backgroundColor: colors.input }]}>
-          {Array.from({ length: 40 }).map((_, i) => {
-            const h = 8 + Math.abs(Math.sin(i * 0.7) * 24) + (i % 5) * 2;
-            return (
-              <View
-                key={i}
-                style={{
-                  width: 3,
-                  height: h,
-                  borderRadius: 2,
-                  backgroundColor:
-                    i < 12
-                      ? colors.primary
-                      : colors.mutedForeground + "55",
-                }}
-              />
-            );
-          })}
-        </View>
-        <View style={styles.playerCtrl}>
-          <Feather name="skip-back" size={22} color={colors.foreground} />
-          <View style={[styles.playBtn, { backgroundColor: colors.primary }]}>
-            <Feather name="play" size={22} color="white" />
-          </View>
-          <Feather name="skip-forward" size={22} color={colors.foreground} />
-        </View>
-        <View style={styles.timeRow}>
-          <Text style={[styles.timeText, { color: colors.mutedForeground }]}>
-            0:42
-          </Text>
-          <Text style={[styles.timeText, { color: colors.mutedForeground }]}>
-            {formatDuration(payload.durationSec)}
+      {/* Real audio player */}
+      {audioUrl ? (
+        <AudioPlayer audioUrl={audioUrl} />
+      ) : (
+        <View
+          style={[
+            styles.player,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderRadius: colors.radius,
+              alignItems: "center",
+              justifyContent: "center",
+            },
+          ]}
+        >
+          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_500Medium" }}>
+            Audio unavailable
           </Text>
         </View>
-      </View>
+      )}
 
       {/* Stats */}
       <View
@@ -867,6 +896,12 @@ const styles = StyleSheet.create({
   genCaption: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
+  },
+  genStageHead: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 11,
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
   },
   brief: {
     flexDirection: "row",

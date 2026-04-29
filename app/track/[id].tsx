@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AudioPlayer } from "@/components/AudioPlayer";
 import { Cover } from "@/components/Cover";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -90,51 +91,36 @@ export default function TrackDetailScreen() {
         </View>
 
         {/* Player */}
-        <View
-          style={[
-            styles.player,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              borderRadius: colors.radius,
-            },
-          ]}
-        >
-          <View style={[styles.waveform, { backgroundColor: colors.input }]}>
-            {Array.from({ length: 50 }).map((_, i) => {
-              const h = 6 + Math.abs(Math.sin(i * 0.5) * 22) + (i % 4) * 2;
-              return (
-                <View
-                  key={i}
-                  style={{
-                    width: 3,
-                    height: h,
-                    borderRadius: 2,
-                    backgroundColor:
-                      i < 18 ? colors.primary : colors.mutedForeground + "55",
-                  }}
-                />
-              );
-            })}
-          </View>
-          <View style={styles.playerCtrl}>
-            <Feather name="shuffle" size={20} color={colors.mutedForeground} />
-            <Feather name="skip-back" size={22} color={colors.foreground} />
-            <View style={[styles.playBtn, { backgroundColor: colors.primary }]}>
-              <Feather name="play" size={22} color="white" />
-            </View>
-            <Feather name="skip-forward" size={22} color={colors.foreground} />
-            <Feather name="repeat" size={20} color={colors.mutedForeground} />
-          </View>
-          <View style={styles.timeRow}>
-            <Text style={[styles.timeText, { color: colors.mutedForeground }]}>
-              0:00
-            </Text>
-            <Text style={[styles.timeText, { color: colors.mutedForeground }]}>
-              {formatDuration(track.durationSec)}
+        {track.audioUrl ? (
+          <AudioPlayer audioUrl={track.audioUrl} />
+        ) : (
+          <View
+            style={[
+              styles.player,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderRadius: colors.radius,
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 20,
+              },
+            ]}
+          >
+            <Feather name="music" size={20} color={colors.mutedForeground} />
+            <Text
+              style={{
+                color: colors.mutedForeground,
+                fontFamily: "Inter_500Medium",
+                marginTop: 8,
+                textAlign: "center",
+                fontSize: 13,
+              }}
+            >
+              No audio for this track yet.{"\n"}Recreate to generate audio.
             </Text>
           </View>
-        </View>
+        )}
 
         {/* Performance card */}
         {track.status === "live" ? (
