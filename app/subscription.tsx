@@ -2,8 +2,11 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -17,26 +20,104 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
+import {
+  initiatePayment,
+  PaymentNotConfiguredError,
+  verifyPayment,
+} from "@/lib/api";
 import { formatNgn } from "@/lib/format";
 import { SUB_TIERS } from "@/lib/seed";
+import type { SubscriptionTier } from "@/lib/types";
+
+const PAYMENT_RETURN_URL = "https://afrobeat-studio.replit.app/payment-return";
+
+function notify(title: string, message: string) {
+  if (Platform.OS === "web") {
+    if (typeof window !== "undefined") window.alert(`${title}\n\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+}
 
 export default function SubscriptionScreen() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { subscription, setSubscriptionTier } = useApp();
-  const [selectedTier, setSelectedTier] = useState(
+  const { subscription, setSubscriptionTier, profile } = useApp();
+  const [selectedTier, setSelectedTier] = useState<SubscriptionTier>(
     subscription.tier === "Free" ? "Riser" : subscription.tier,
   );
+  const [submitting, setSubmitting] = useState(false);
 
   const tier = SUB_TIERS.find((t) => t.tier === selectedTier)!;
 
-  const handleSubscribe = () => {
+  const activateLocally = (next: SubscriptionTier) => {
+    setSubscriptionTier(next);
     if (Platform.OS !== "web") {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
-    setSubscriptionTier(selectedTier as "Free" | "Riser" | "Pro" | "Mogul");
     router.back();
+  };
+
+  const handleSubscribe = async () => {
+    if (submitting) return;
+    if (selectedTier === "Free") {
+      activateLocally("Free");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const init = await initiatePayment({
+        tier: selectedTier,
+        email: profile.email || "artist@example.com",
+        fullName: profile.stageName || "Artist",
+        redirectUrl: PAYMENT_RETURN_URL,
+      });
+
+      const result = await WebBrowser.openAuthSessionAsync(
+        init.checkoutUrl,
+        PAYMENT_RETURN_URL,
+      );
+
+      if (result.type !== "success" || !result.url) {
+        notify("Payment cancelled", "You closed the checkout before paying.");
+        return;
+      }
+
+      const url = new URL(result.url);
+      const status = url.searchParams.get("status");
+      const transactionId = url.searchParams.get("transaction_id");
+
+      if (status !== "successful" || !transactionId) {
+        notify("Payment not completed", "Flutterwave reported the payment did not finish.");
+        return;
+      }
+
+      const verify = await verifyPayment(transactionId);
+      if (!verify.verified || verify.tier !== selectedTier) {
+        notify(
+          "Verification failed",
+          "We couldn't confirm the payment. If you were charged, contact support and we'll fix it.",
+        );
+        return;
+      }
+
+      activateLocally(selectedTier);
+    } catch (err) {
+      if (err instanceof PaymentNotConfiguredError) {
+        notify(
+          "Payments not connected yet",
+          "Flutterwave isn't connected on this build. We'll activate the plan locally so you can keep testing.",
+        );
+        activateLocally(selectedTier);
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Subscription failed";
+      notify("Subscription failed", message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -266,18 +347,28 @@ export default function SubscriptionScreen() {
       >
         <PrimaryButton
           label={
-            subscription.tier === selectedTier
-              ? `You're on ${selectedTier}`
-              : tier.priceNgn === 0
-                ? "Switch to Free"
-                : `Subscribe · ${formatNgn(tier.priceNgn)}/mo`
+            submitting
+              ? "Opening checkout..."
+              : subscription.tier === selectedTier
+                ? `You're on ${selectedTier}`
+                : tier.priceNgn === 0
+                  ? "Switch to Free"
+                  : `Subscribe · ${formatNgn(tier.priceNgn)}/mo`
           }
           icon={tier.priceNgn === 0 ? "check" : "credit-card"}
           variant="gold"
           size="lg"
-          onPress={handleSubscribe}
-          disabled={subscription.tier === selectedTier}
+          onPress={() => {
+            void handleSubscribe();
+          }}
+          disabled={subscription.tier === selectedTier || submitting}
         />
+        {submitting ? (
+          <ActivityIndicator
+            color={colors.primary}
+            style={{ marginTop: 8 }}
+          />
+        ) : null}
       </View>
     </View>
   );

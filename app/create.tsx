@@ -25,6 +25,7 @@ import {
   composeMusic,
   generateSongwriterPayload,
   getAbsoluteAudioUrl,
+  QuotaExceededError,
   type SongwriterPayload,
 } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
@@ -38,7 +39,7 @@ export default function CreateScreen() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { addTrack, profile } = useApp();
+  const { addTrack, profile, subscription } = useApp();
   const tier = useTierLimits();
   const params = useLocalSearchParams<{
     prompt?: string;
@@ -110,6 +111,7 @@ export default function CreateScreen() {
           instrumentation: songwriterPayload.instrumentation,
           lyrics: songwriterPayload.lyrics,
           durationMs: 30000,
+          subscriptionTier: subscription.tier,
         });
         if (myRequest !== requestRef.current) return;
 
@@ -125,7 +127,12 @@ export default function CreateScreen() {
         }, 400);
       } catch (err) {
         if (myRequest !== requestRef.current) return;
-        const message = err instanceof Error ? err.message : "Generation failed";
+        const message =
+          err instanceof QuotaExceededError
+            ? `${err.message} Upgrade your plan to keep creating.`
+            : err instanceof Error
+              ? err.message
+              : "Generation failed";
         setError(message);
         setProgress(0);
         if (Platform.OS !== "web") {
@@ -133,9 +140,18 @@ export default function CreateScreen() {
             Haptics.NotificationFeedbackType.Error,
           );
         }
-        setTimeout(() => {
-          if (myRequest === requestRef.current) setStep("brief");
-        }, 2000);
+        if (err instanceof QuotaExceededError) {
+          setTimeout(() => {
+            if (myRequest === requestRef.current) {
+              setStep("brief");
+              router.push("/subscription");
+            }
+          }, 1800);
+        } else {
+          setTimeout(() => {
+            if (myRequest === requestRef.current) setStep("brief");
+          }, 2000);
+        }
       }
     })();
 

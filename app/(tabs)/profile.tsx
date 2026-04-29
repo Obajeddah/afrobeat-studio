@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionHeader } from "@/components/SectionHeader";
+import { UsageCard } from "@/components/UsageCard";
 import { useApp, useTierLimits } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { formatPlays, timeAgo } from "@/lib/format";
@@ -135,6 +136,9 @@ export default function ProfileScreen() {
           </View>
           <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
         </Pressable>
+
+        {/* Live usage from ElevenLabs */}
+        <UsageCard refreshKey={tracks.length} />
 
         {/* Account section */}
         <View style={styles.section}>

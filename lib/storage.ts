@@ -14,6 +14,7 @@ export interface ArtistProfile {
   stageName: string;
   city: string;
   bio: string;
+  email?: string;
 }
 
 const DEFAULT_PROFILE: ArtistProfile = {
