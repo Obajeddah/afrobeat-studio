@@ -223,6 +223,96 @@ export default function TrackDetailScreen() {
           </View>
         ) : null}
 
+        {/* Full AI lyrics */}
+        {track.lyrics ? (
+          <View
+            style={[
+              styles.lyricsCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderRadius: colors.radius,
+              },
+            ]}
+          >
+            <View style={styles.sectionHead}>
+              <Feather name="edit-3" size={16} color={colors.primary} />
+              <Text style={[styles.sectionHeadText, { color: colors.foreground }]}>
+                Lyrics
+              </Text>
+            </View>
+            <LyricBlock label="Verse 1" text={track.lyrics.verse1} />
+            <LyricBlock label="Chorus" text={track.lyrics.chorus} highlight />
+            <LyricBlock label="Verse 2" text={track.lyrics.verse2} />
+            <LyricBlock label="Bridge" text={track.lyrics.bridge} />
+          </View>
+        ) : null}
+
+        {/* Producer notes */}
+        {track.arrangement ? (
+          <View
+            style={[
+              styles.lyricsCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderRadius: colors.radius,
+              },
+            ]}
+          >
+            <View style={styles.sectionHead}>
+              <Feather name="sliders" size={16} color={colors.accent} />
+              <Text style={[styles.sectionHeadText, { color: colors.foreground }]}>
+                Producer's notes
+              </Text>
+            </View>
+            <Text style={[styles.notesText, { color: colors.foreground }]}>
+              {track.arrangement}
+            </Text>
+            {track.instrumentation && track.instrumentation.length > 0 ? (
+              <View style={styles.instrumentRow}>
+                {track.instrumentation.map((inst) => (
+                  <View
+                    key={inst}
+                    style={[styles.instrumentChip, { borderColor: colors.border }]}
+                  >
+                    <Feather name="music" size={10} color={colors.accent} />
+                    <Text style={[styles.instrumentText, { color: colors.foreground }]}>
+                      {inst}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Marketing blurb */}
+        {track.marketingBlurb ? (
+          <View
+            style={[
+              styles.lyricsCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderRadius: colors.radius,
+              },
+            ]}
+          >
+            <View style={styles.sectionHead}>
+              <Feather name="volume-2" size={16} color={colors.success} />
+              <Text style={[styles.sectionHeadText, { color: colors.foreground }]}>
+                Release blurb
+              </Text>
+            </View>
+            <Text
+              style={[styles.notesText, { color: colors.mutedForeground, fontStyle: "italic" }]}
+            >
+              {track.marketingBlurb}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Action */}
         {track.status === "ready" ? (
           <PrimaryButton
@@ -271,6 +361,43 @@ export default function TrackDetailScreen() {
           </Text>
         </Pressable>
       </ScrollView>
+    </View>
+  );
+}
+
+function LyricBlock({
+  label,
+  text,
+  highlight,
+}: {
+  label: string;
+  text: string;
+  highlight?: boolean;
+}) {
+  const colors = useColors();
+  return (
+    <View style={{ gap: 6 }}>
+      <Text
+        style={{
+          fontFamily: "Inter_700Bold",
+          fontSize: 11,
+          letterSpacing: 1,
+          textTransform: "uppercase",
+          color: highlight ? colors.primary : colors.mutedForeground,
+        }}
+      >
+        {label}
+      </Text>
+      <Text
+        style={{
+          fontSize: 14,
+          lineHeight: 22,
+          color: colors.foreground,
+          fontFamily: highlight ? "Inter_700Bold" : "Inter_500Medium",
+        }}
+      >
+        {text}
+      </Text>
     </View>
   );
 }
@@ -467,5 +594,42 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 12,
+  },
+  lyricsCard: {
+    padding: 18,
+    borderWidth: 1,
+    gap: 16,
+  },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  sectionHeadText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 15,
+  },
+  notesText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  instrumentRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  instrumentChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  instrumentText: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 11,
   },
 });

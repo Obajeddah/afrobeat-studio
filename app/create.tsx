@@ -2,11 +2,10 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,6 +20,7 @@ import { PrimaryButton } from "@/components/PrimaryButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useApp, useTierLimits } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
+import { generateSongwriterPayload, type SongwriterPayload } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
 import { GENRES, MOODS } from "@/lib/seed";
 import type { Genre, Mood } from "@/lib/types";
@@ -46,65 +46,99 @@ export default function CreateScreen() {
   const [mood, setMood] = useState<Mood>((params.mood as Mood) || "Vibey");
   const [prompt, setPrompt] = useState(params.prompt || "");
   const [hook, setHook] = useState("");
-  const [bpm, setBpm] = useState(108);
-  const [duration, setDuration] = useState(195);
   const [coverIndex, setCoverIndex] = useState(0);
   const [progress, setProgress] = useState(0);
+  const [generated, setGenerated] = useState<SongwriterPayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const totalCovers = CoverCount();
-  const isWeb = Platform.OS === "web";
-
-  const generatedTitle = useMemo(() => {
-    const adjectives = ["Soft", "Gold", "Lagos", "Cosmic", "Naija", "Velvet"];
-    const nouns = ["Nights", "Dreams", "Sunrise", "Vibe", "Heart", "Run"];
-    const seed = (prompt + genre + mood).length;
-    return `${adjectives[seed % adjectives.length]} ${nouns[(seed * 3) % nouns.length]}`;
-  }, [prompt, genre, mood]);
+  const insetBottom = insets.bottom;
+  const requestRef = useRef(0);
 
   useEffect(() => {
     if (step !== "generating") return;
     setProgress(0);
+    setError(null);
+    const myRequest = ++requestRef.current;
     const start = Date.now();
-    const id = setInterval(() => {
-      const elapsed = Date.now() - start;
-      const p = Math.min(1, elapsed / 3500);
-      setProgress(p);
-      if (p >= 1) {
-        clearInterval(id);
-        setStep("preview");
+
+    // Smooth ramp; the API call usually returns in 4-12s. We ease toward 92% then complete on resolve.
+    const interval = setInterval(() => {
+      const elapsed = (Date.now() - start) / 1000;
+      const eased = 1 - Math.exp(-elapsed / 6);
+      setProgress(Math.min(0.92, eased));
+    }, 120);
+
+    generateSongwriterPayload({
+      prompt,
+      genre,
+      mood,
+      hook: hook || undefined,
+      artistName: profile.stageName,
+    })
+      .then((payload) => {
+        if (myRequest !== requestRef.current) return;
+        setGenerated(payload);
+        setProgress(1);
         if (Platform.OS !== "web") {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          void Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success,
+          );
         }
-      }
-    }, 100);
-    return () => clearInterval(id);
-  }, [step]);
+        setTimeout(() => {
+          if (myRequest === requestRef.current) setStep("preview");
+        }, 350);
+      })
+      .catch((err: Error) => {
+        if (myRequest !== requestRef.current) return;
+        setError(err.message || "Generation failed");
+        setProgress(0);
+        if (Platform.OS !== "web") {
+          void Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Error,
+          );
+        }
+        setTimeout(() => {
+          if (myRequest === requestRef.current) setStep("brief");
+        }, 1500);
+      });
+
+    return () => {
+      clearInterval(interval);
+    };
+  }, [step, prompt, genre, mood, hook, profile.stageName]);
 
   const handleGenerate = () => {
     if (Platform.OS !== "web") {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     }
     setCoverIndex(Math.floor(Math.random() * totalCovers));
-    setBpm(genre === "Amapiano" ? 112 : genre === "Afrobeats" ? 108 : 96);
+    setGenerated(null);
     setStep("generating");
   };
 
   const handleSave = () => {
+    if (!generated) return;
     const t = addTrack({
-      title: generatedTitle,
+      title: generated.title,
       artistName: profile.stageName,
       genre,
       mood,
-      bpm,
-      durationSec: duration,
+      bpm: generated.bpm,
+      durationSec: generated.durationSec,
       coverIndex,
-      lyricsHook: hook || undefined,
+      lyricsHook: generated.lyrics.chorus.split("\n")[0],
+      lyrics: generated.lyrics,
+      arrangement: generated.arrangement,
+      instrumentation: generated.instrumentation,
+      marketingBlurb: generated.marketingBlurb,
     });
     router.replace(`/track/${t.id}`);
   };
 
   const handleRegen = () => {
     setCoverIndex((coverIndex + 1) % totalCovers);
+    setGenerated(null);
     setStep("generating");
   };
 
@@ -123,7 +157,7 @@ export default function CreateScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: insets.bottom + 40 },
+          { paddingBottom: insetBottom + 40 },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -139,6 +173,7 @@ export default function CreateScreen() {
             hook={hook}
             setHook={setHook}
             tierLabel={tier.tier}
+            error={error}
           />
         ) : null}
 
@@ -148,31 +183,28 @@ export default function CreateScreen() {
             genre={genre}
             mood={mood}
             prompt={prompt}
+            error={error}
           />
         ) : null}
 
-        {step === "preview" ? (
+        {step === "preview" && generated ? (
           <PreviewStep
-            title={generatedTitle}
+            payload={generated}
             genre={genre}
             mood={mood}
-            bpm={bpm}
-            duration={duration}
             coverIndex={coverIndex}
-            hook={hook}
             artistName={profile.stageName}
           />
         ) : null}
       </ScrollView>
 
-      {/* Footer actions */}
       <View
         style={[
           styles.footer,
           {
             backgroundColor: colors.background,
             borderTopColor: colors.border,
-            paddingBottom: insets.bottom + 12,
+            paddingBottom: insetBottom + 12,
           },
         ]}
       >
@@ -185,7 +217,7 @@ export default function CreateScreen() {
             disabled={!prompt.trim()}
           />
         ) : null}
-        {step === "preview" ? (
+        {step === "preview" && generated ? (
           <View style={{ flexDirection: "row", gap: 10 }}>
             <PrimaryButton
               label="Regenerate"
@@ -218,6 +250,7 @@ function BriefStep({
   hook,
   setHook,
   tierLabel,
+  error,
 }: {
   genre: Genre;
   setGenre: (g: Genre) => void;
@@ -228,10 +261,32 @@ function BriefStep({
   hook: string;
   setHook: (h: string) => void;
   tierLabel: string;
+  error: string | null;
 }) {
   const colors = useColors();
   return (
     <View style={{ gap: 24 }}>
+      {error ? (
+        <View
+          style={[
+            styles.errorBanner,
+            {
+              backgroundColor: colors.destructive + "20",
+              borderColor: colors.destructive + "55",
+              borderRadius: colors.radius,
+            },
+          ]}
+        >
+          <Feather
+            name="alert-triangle"
+            size={16}
+            color={colors.destructive}
+          />
+          <Text style={{ color: colors.destructive, flex: 1, fontFamily: "Inter_600SemiBold", fontSize: 13 }}>
+            {error}
+          </Text>
+        </View>
+      ) : null}
       <View
         style={[
           styles.brandPanel,
@@ -255,8 +310,8 @@ function BriefStep({
             Studio engine · {tierLabel}
           </Text>
           <Text style={[styles.brandSub, { color: colors.mutedForeground }]}>
-            Powered by an African-trained generative music model. Stems separated for
-            vocals, drums, bass, and melody.
+            Real AI writes your title, lyrics, arrangement notes, and a
+            release-ready blurb. Take it straight into your studio session.
           </Text>
         </View>
       </View>
@@ -307,7 +362,10 @@ function BriefStep({
         </View>
       </Field>
 
-      <Field label="Hook line (optional)" caption="A lyric line to anchor the song">
+      <Field
+        label="Hook line (optional)"
+        caption="A lyric line you want the AI to build the chorus around"
+      >
         <TextInput
           value={hook}
           onChangeText={setHook}
@@ -333,21 +391,26 @@ function GeneratingStep({
   genre,
   mood,
   prompt,
+  error,
 }: {
   progress: number;
   genre: Genre;
   mood: Mood;
   prompt: string;
+  error: string | null;
 }) {
   const colors = useColors();
   const stages = [
-    "Translating your vibe",
-    "Laying down the rhythm",
-    "Crafting the melody",
-    "Adding vocals & ad-libs",
-    "Mastering for streaming",
+    "Studying your brief",
+    "Sketching melody & BPM",
+    "Writing the verse",
+    "Crafting the chorus hook",
+    "Producing arrangement notes",
   ];
-  const currentStage = Math.min(stages.length - 1, Math.floor(progress * stages.length));
+  const currentStage = Math.min(
+    stages.length - 1,
+    Math.floor(progress * stages.length),
+  );
 
   return (
     <View style={{ alignItems: "center", paddingVertical: 30, gap: 24 }}>
@@ -356,9 +419,17 @@ function GeneratingStep({
           colors={[colors.gradientStart, colors.gradientMid, colors.gradientEnd]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={[styles.genRingFill, { transform: [{ rotate: `${progress * 360}deg` }] }]}
+          style={[
+            styles.genRingFill,
+            { transform: [{ rotate: `${progress * 360}deg` }] },
+          ]}
         />
-        <View style={[styles.genRingInner, { backgroundColor: colors.background }]}>
+        <View
+          style={[
+            styles.genRingInner,
+            { backgroundColor: colors.background },
+          ]}
+        >
           <Text style={[styles.genPct, { color: colors.foreground }]}>
             {Math.round(progress * 100)}%
           </Text>
@@ -367,7 +438,7 @@ function GeneratingStep({
       </View>
       <View style={{ alignItems: "center", gap: 6 }}>
         <Text style={[styles.genTitle, { color: colors.foreground }]}>
-          {stages[currentStage]}
+          {error ? "Something went wrong" : stages[currentStage]}
         </Text>
         <Text style={[styles.genCaption, { color: colors.mutedForeground }]}>
           {genre} · {mood}
@@ -432,31 +503,25 @@ function GeneratingStep({
 }
 
 function PreviewStep({
-  title,
+  payload,
   genre,
   mood,
-  bpm,
-  duration,
   coverIndex,
-  hook,
   artistName,
 }: {
-  title: string;
+  payload: SongwriterPayload;
   genre: Genre;
   mood: Mood;
-  bpm: number;
-  duration: number;
   coverIndex: number;
-  hook: string;
   artistName: string;
 }) {
   const colors = useColors();
   return (
     <View style={{ gap: 20, alignItems: "center" }}>
-      <Cover index={coverIndex} size={240} radius={20} glow />
+      <Cover index={coverIndex} size={220} radius={20} glow />
       <View style={{ alignItems: "center", gap: 6 }}>
         <Text style={[styles.previewTitle, { color: colors.foreground }]}>
-          {title}
+          {payload.title}
         </Text>
         <Text style={[styles.previewArtist, { color: colors.mutedForeground }]}>
           {artistName}
@@ -485,7 +550,9 @@ function PreviewStep({
                   height: h,
                   borderRadius: 2,
                   backgroundColor:
-                    i < 12 ? colors.primary : colors.mutedForeground + "55",
+                    i < 12
+                      ? colors.primary
+                      : colors.mutedForeground + "55",
                 }}
               />
             );
@@ -493,9 +560,7 @@ function PreviewStep({
         </View>
         <View style={styles.playerCtrl}>
           <Feather name="skip-back" size={22} color={colors.foreground} />
-          <View
-            style={[styles.playBtn, { backgroundColor: colors.primary }]}
-          >
+          <View style={[styles.playBtn, { backgroundColor: colors.primary }]}>
             <Feather name="play" size={22} color="white" />
           </View>
           <Feather name="skip-forward" size={22} color={colors.foreground} />
@@ -505,12 +570,12 @@ function PreviewStep({
             0:42
           </Text>
           <Text style={[styles.timeText, { color: colors.mutedForeground }]}>
-            {formatDuration(duration)}
+            {formatDuration(payload.durationSec)}
           </Text>
         </View>
       </View>
 
-      {/* Track stats */}
+      {/* Stats */}
       <View
         style={[
           styles.statsCard,
@@ -525,15 +590,15 @@ function PreviewStep({
         <Divider />
         <Stat label="Mood" value={mood} />
         <Divider />
-        <Stat label="BPM" value={bpm.toString()} />
+        <Stat label="BPM" value={payload.bpm.toString()} />
         <Divider />
-        <Stat label="Length" value={formatDuration(duration)} />
+        <Stat label="Length" value={formatDuration(payload.durationSec)} />
       </View>
 
-      {/* Stems */}
+      {/* Lyrics */}
       <View
         style={[
-          styles.stemsCard,
+          styles.lyricsCard,
           {
             backgroundColor: colors.card,
             borderColor: colors.border,
@@ -541,52 +606,115 @@ function PreviewStep({
           },
         ]}
       >
-        <Text style={[styles.stemsTitle, { color: colors.foreground }]}>
-          Stems available
+        <View style={styles.lyricsHead}>
+          <Feather name="edit-3" size={16} color={colors.primary} />
+          <Text style={[styles.lyricsHeadText, { color: colors.foreground }]}>
+            Lyrics
+          </Text>
+        </View>
+        <LyricSection label="Verse 1" text={payload.lyrics.verse1} />
+        <LyricSection
+          label="Chorus"
+          text={payload.lyrics.chorus}
+          highlight
+        />
+        <LyricSection label="Verse 2" text={payload.lyrics.verse2} />
+        <LyricSection label="Bridge" text={payload.lyrics.bridge} />
+      </View>
+
+      {/* Arrangement */}
+      <View
+        style={[
+          styles.notesCard,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            borderRadius: colors.radius,
+          },
+        ]}
+      >
+        <View style={styles.lyricsHead}>
+          <Feather name="sliders" size={16} color={colors.accent} />
+          <Text style={[styles.lyricsHeadText, { color: colors.foreground }]}>
+            Producer's notes
+          </Text>
+        </View>
+        <Text style={[styles.notesText, { color: colors.foreground }]}>
+          {payload.arrangement}
         </Text>
-        <View style={styles.stemsRow}>
-          {[
-            { label: "Vocals", icon: "mic" },
-            { label: "Drums", icon: "circle" },
-            { label: "Bass", icon: "minus" },
-            { label: "Melody", icon: "music" },
-          ].map((s) => (
+        <View style={styles.instrumentRow}>
+          {payload.instrumentation.map((inst) => (
             <View
-              key={s.label}
-              style={[styles.stemPill, { borderColor: colors.border }]}
+              key={inst}
+              style={[styles.instrumentChip, { borderColor: colors.border }]}
             >
-              <Feather
-                name={s.icon as keyof typeof Feather.glyphMap}
-                size={12}
-                color={colors.primary}
-              />
+              <Feather name="music" size={10} color={colors.accent} />
               <Text
-                style={[styles.stemLabel, { color: colors.foreground }]}
+                style={[styles.instrumentText, { color: colors.foreground }]}
               >
-                {s.label}
+                {inst}
               </Text>
             </View>
           ))}
         </View>
       </View>
 
-      {hook ? (
-        <View
-          style={[
-            styles.hookCard,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              borderRadius: colors.radius,
-            },
-          ]}
-        >
-          <Feather name="message-square" size={16} color={colors.accent} />
-          <Text style={[styles.hookText, { color: colors.foreground }]}>
-            "{hook}"
+      {/* Marketing blurb */}
+      <View
+        style={[
+          styles.blurbCard,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            borderRadius: colors.radius,
+          },
+        ]}
+      >
+        <View style={styles.lyricsHead}>
+          <Feather name="volume-2" size={16} color={colors.success} />
+          <Text style={[styles.lyricsHeadText, { color: colors.foreground }]}>
+            Release blurb
           </Text>
         </View>
-      ) : null}
+        <Text style={[styles.blurbText, { color: colors.mutedForeground }]}>
+          {payload.marketingBlurb}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function LyricSection({
+  label,
+  text,
+  highlight,
+}: {
+  label: string;
+  text: string;
+  highlight?: boolean;
+}) {
+  const colors = useColors();
+  return (
+    <View style={styles.lyricSection}>
+      <Text
+        style={[
+          styles.lyricLabel,
+          { color: highlight ? colors.primary : colors.mutedForeground },
+        ]}
+      >
+        {label}
+      </Text>
+      <Text
+        style={[
+          styles.lyricText,
+          {
+            color: highlight ? colors.foreground : colors.foreground,
+            fontFamily: highlight ? "Inter_700Bold" : "Inter_500Medium",
+          },
+        ]}
+      >
+        {text}
+      </Text>
     </View>
   );
 }
@@ -634,12 +762,21 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function Divider() {
   const colors = useColors();
-  return <View style={{ width: 1, height: 28, backgroundColor: colors.border }} />;
+  return (
+    <View style={{ width: 1, height: 28, backgroundColor: colors.border }} />
+  );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { paddingHorizontal: 20, paddingTop: 8, gap: 24 },
+  errorBanner: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "center",
+    padding: 12,
+    borderWidth: 1,
+  },
   brandPanel: {
     flexDirection: "row",
     gap: 12,
@@ -699,8 +836,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     borderTopWidth: 1,
   },
-
-  // Generating step
+  // Generating
   genRing: {
     width: 180,
     height: 180,
@@ -768,8 +904,7 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
     fontSize: 13,
   },
-
-  // Preview step
+  // Preview
   previewTitle: {
     fontFamily: "Inter_700Bold",
     fontSize: 26,
@@ -833,46 +968,75 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginTop: 4,
   },
-  stemsCard: {
+  // Lyrics
+  lyricsCard: {
     alignSelf: "stretch",
-    padding: 16,
+    padding: 18,
+    borderWidth: 1,
+    gap: 16,
+  },
+  lyricsHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  lyricsHeadText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 15,
+  },
+  lyricSection: {
+    gap: 6,
+  },
+  lyricLabel: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 11,
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  lyricText: {
+    fontSize: 14,
+    lineHeight: 22,
+  },
+  // Notes
+  notesCard: {
+    alignSelf: "stretch",
+    padding: 18,
     borderWidth: 1,
     gap: 12,
   },
-  stemsTitle: {
-    fontFamily: "Inter_700Bold",
+  notesText: {
+    fontFamily: "Inter_500Medium",
     fontSize: 14,
+    lineHeight: 21,
   },
-  stemsRow: {
+  instrumentRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    gap: 6,
   },
-  stemPill: {
+  instrumentChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
   },
-  stemLabel: {
+  instrumentText: {
     fontFamily: "Inter_600SemiBold",
-    fontSize: 12,
+    fontSize: 11,
   },
-  hookCard: {
+  // Blurb
+  blurbCard: {
     alignSelf: "stretch",
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    padding: 14,
+    padding: 18,
     borderWidth: 1,
+    gap: 10,
   },
-  hookText: {
-    flex: 1,
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 14,
+  blurbText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
     fontStyle: "italic",
     lineHeight: 19,
   },

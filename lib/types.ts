@@ -20,6 +20,13 @@ export type Mood =
 
 export type TrackStatus = "draft" | "ready" | "distributing" | "live";
 
+export interface SongLyrics {
+  verse1: string;
+  chorus: string;
+  verse2: string;
+  bridge: string;
+}
+
 export interface Track {
   id: string;
   title: string;
@@ -30,6 +37,10 @@ export interface Track {
   durationSec: number;
   coverIndex: number;
   lyricsHook?: string;
+  lyrics?: SongLyrics;
+  arrangement?: string;
+  instrumentation?: string[];
+  marketingBlurb?: string;
   status: TrackStatus;
   createdAt: number;
   plays: number;
