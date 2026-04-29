@@ -10,10 +10,12 @@ import React, {
 import { generateId, generateIsrc } from "@/lib/format";
 import {
   ArtistProfile,
+  loadAdminToken,
   loadProfile,
   loadReleases,
   loadSubscription,
   loadTracks,
+  saveAdminToken,
   saveProfile,
   saveReleases,
   saveSubscription,
@@ -22,12 +24,14 @@ import {
 import type {
   Platform,
   Release,
+  SocialLink,
   Subscription,
   SubscriptionTier,
   Track,
   TrackStatus,
 } from "@/lib/types";
 import { SUB_TIERS } from "@/lib/seed";
+import { adminAuth, getSocials, putSocials } from "@/lib/api";
 
 interface AppContextValue {
   ready: boolean;
@@ -35,17 +39,30 @@ interface AppContextValue {
   releases: Release[];
   subscription: Subscription;
   profile: ArtistProfile;
+  socials: SocialLink[];
+  adminToken: string | null;
+  isAdmin: boolean;
 
   addTrack: (t: Omit<Track, "id" | "createdAt" | "plays" | "earningsNgn" | "status">) => Track;
   updateTrackStatus: (id: string, status: TrackStatus) => void;
   deleteTrack: (id: string) => void;
 
   releaseTrack: (trackId: string, platforms: Platform[], releaseDate: number) => Release;
+  registerServerRelease: (input: {
+    trackId: string;
+    releaseDate: number;
+    platforms: Platform[];
+    isrc: string;
+  }) => void;
 
   setSubscriptionTier: (tier: SubscriptionTier) => void;
   linkFlutterwave: () => void;
 
   updateProfile: (p: Partial<ArtistProfile>) => void;
+  refreshSocials: () => Promise<void>;
+  saveSocialsRemote: (socials: SocialLink[]) => Promise<void>;
+
+  setAdminToken: (token: string | null) => Promise<boolean>;
 
   recordWithdrawal: (
     amountNgn: number,
@@ -77,20 +94,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     city: "Lagos",
     bio: "Independent artist creating the sound of new Africa.",
   });
+  const [socials, setSocialsState] = useState<SocialLink[]>([]);
+  const [adminToken, setAdminTokenState] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
 
   useEffect(() => {
     (async () => {
-      const [t, r, s, p] = await Promise.all([
+      const [t, r, s, p, at] = await Promise.all([
         loadTracks(),
         loadReleases(),
         loadSubscription(),
         loadProfile(),
+        loadAdminToken(),
       ]);
       setTracks(t);
       setReleases(r);
       setSubscription(s);
       setProfile(p);
+      setSocialsState(p.socials ?? []);
+      setAdminTokenState(at);
       setReady(true);
+
+      // Background hydrate from server (don't block UI on these calls).
+      void (async () => {
+        try {
+          const remoteSocials = await getSocials();
+          setSocialsState(remoteSocials);
+          setProfile((prev) => {
+            const next = { ...prev, socials: remoteSocials };
+            void saveProfile(next);
+            return next;
+          });
+        } catch {
+          // Offline / first-run with no server socials yet — keep cache.
+        }
+        if (at) {
+          // Re-validate admin token after process restart so the QC nav row
+          // only appears when the token is still recognised by the server.
+          try {
+            const ok = await adminAuth(at);
+            setIsAdmin(ok);
+            if (!ok) {
+              setAdminTokenState(null);
+              await saveAdminToken(null);
+            }
+          } catch {
+            setIsAdmin(false);
+          }
+        }
+      })();
     })();
   }, []);
 
@@ -173,6 +225,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  // Mirrors a server release into the local cache so other screens (Releases
+  // tab, Track row badges) stay in sync without re-fetching. The
+  // `ServerRelease` shape is the source of truth — this is just a UI cache.
+  const registerServerRelease = useCallback<AppContextValue["registerServerRelease"]>(
+    ({ trackId, releaseDate, platforms, isrc }) => {
+      const r: Release = {
+        id: generateId(),
+        trackId,
+        platforms,
+        releaseDate,
+        isrc,
+        status: "in_review",
+      };
+      setReleases((prev) => {
+        const next = [r, ...prev];
+        void saveReleases(next);
+        return next;
+      });
+      setTracks((prev) => {
+        const next = prev.map((t) =>
+          t.id === trackId ? { ...t, status: "distributing" as const } : t,
+        );
+        void saveTracks(next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const setSubscriptionTier = useCallback((tier: SubscriptionTier) => {
     setSubscription((prev) => {
       const next: Subscription = {
@@ -204,6 +285,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [],
   );
+
+  const refreshSocials = useCallback(async () => {
+    try {
+      const remote = await getSocials();
+      setSocialsState(remote);
+      setProfile((prev) => {
+        const next = { ...prev, socials: remote };
+        void saveProfile(next);
+        return next;
+      });
+    } catch {
+      /* swallow — keep current cache */
+    }
+  }, []);
+
+  const saveSocialsRemote = useCallback(async (next: SocialLink[]) => {
+    const remote = await putSocials(next);
+    setSocialsState(remote);
+    setProfile((prev) => {
+      const merged = { ...prev, socials: remote };
+      void saveProfile(merged);
+      return merged;
+    });
+  }, []);
+
+  const setAdminToken = useCallback(async (token: string | null): Promise<boolean> => {
+    if (!token) {
+      setAdminTokenState(null);
+      setIsAdmin(false);
+      await saveAdminToken(null);
+      return false;
+    }
+    const ok = await adminAuth(token);
+    if (ok) {
+      setAdminTokenState(token);
+      setIsAdmin(true);
+      await saveAdminToken(token);
+    }
+    return ok;
+  }, []);
 
   const recordWithdrawal = useCallback<AppContextValue["recordWithdrawal"]>(
     (amountNgn, bank) => {
@@ -244,13 +365,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     releases,
     subscription,
     profile,
+    socials,
+    adminToken,
+    isAdmin,
     addTrack,
     updateTrackStatus,
     deleteTrack,
     releaseTrack,
+    registerServerRelease,
     setSubscriptionTier,
     linkFlutterwave,
     updateProfile,
+    refreshSocials,
+    saveSocialsRemote,
+    setAdminToken,
     recordWithdrawal,
     totalEarningsNgn,
     availableBalanceNgn,

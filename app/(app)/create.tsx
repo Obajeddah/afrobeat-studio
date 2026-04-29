@@ -23,14 +23,25 @@ import { useApp, useTierLimits } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import {
   composeMusic,
+  FormatLockedError,
   generateSongwriterPayload,
   getAbsoluteAudioUrl,
+  getMyVoiceprint,
+  getVoiceLibrary,
   QuotaExceededError,
   type SongwriterPayload,
 } from "@/lib/api";
 import { formatDuration } from "@/lib/format";
 import { GENRES, MOODS } from "@/lib/seed";
-import type { Genre, Mood } from "@/lib/types";
+import {
+  AudioFormat,
+  FORMAT_LABELS,
+  FORMATS_BY_TIER,
+  Genre,
+  Mood,
+  VoiceLibraryItem,
+  Voiceprint,
+} from "@/lib/types";
 
 type Step = "brief" | "generating" | "preview";
 type Stage = "writing" | "producing";
@@ -60,6 +71,42 @@ export default function CreateScreen() {
   const [generated, setGenerated] = useState<SongwriterPayload | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Soft warning surfaced to the user when the server delivered an MP3
+  // preview but the lossless transcode (WAV/AIFF) failed. The user still
+  // gets a usable take but should know the master they asked for is not
+  // the one they will save into their library.
+  const [formatNotice, setFormatNotice] = useState<string | null>(null);
+
+  // Voice + master format pickers. We hydrate the curated voice library and
+  // the user's voiceprint (if cloned) on mount so the "Voice" picker shows
+  // the right options for their plan.
+  const [library, setLibrary] = useState<VoiceLibraryItem[]>([]);
+  const [voiceprint, setVoiceprint] = useState<Voiceprint | null>(null);
+  // voiceKey is either "default" or a string id matching a library voice or
+  // the cloned voiceprint. We keep it as a string so it round-trips cleanly
+  // through state and into the compose-music API call.
+  const [voiceKey, setVoiceKey] = useState<string>("default");
+  const tierFormats = FORMATS_BY_TIER[subscription.tier] ?? ["mp3"];
+  const [format, setFormat] = useState<AudioFormat>(
+    tierFormats[tierFormats.length - 1] ?? "mp3",
+  );
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const [lib, vp] = await Promise.all([
+          getVoiceLibrary(),
+          getMyVoiceprint().catch(() => null),
+        ]);
+        setLibrary(lib);
+        setVoiceprint(vp);
+      } catch (e) {
+        // Non-fatal: the user just falls back to the default voice. The
+        // Studio engine will still produce audio.
+        console.warn("voice library load failed", e);
+      }
+    })();
+  }, []);
 
   const totalCovers = CoverCount();
   const insetBottom = insets.bottom;
@@ -70,6 +117,7 @@ export default function CreateScreen() {
     setStage("writing");
     setProgress(0);
     setError(null);
+    setFormatNotice(null);
     setAudioUrl(null);
     const myRequest = ++requestRef.current;
 
@@ -102,6 +150,24 @@ export default function CreateScreen() {
         setProgress(0);
         stageStart = Date.now();
 
+        // Map our local voiceKey state into composeMusic params. "default"
+        // means no override; anything else is either the user's cloned
+        // voiceprint id or one of the curated library voices.
+        let voiceId: string | undefined;
+        let voiceLabel: string | undefined;
+        if (voiceKey !== "default") {
+          if (voiceprint && voiceKey === voiceprint.voiceId) {
+            voiceId = voiceprint.voiceId;
+            voiceLabel = voiceprint.voiceName;
+          } else {
+            const libVoice = library.find((v) => v.id === voiceKey);
+            if (libVoice) {
+              voiceId = libVoice.id;
+              voiceLabel = libVoice.name;
+            }
+          }
+        }
+
         const compose = await composeMusic({
           prompt,
           genre,
@@ -112,10 +178,20 @@ export default function CreateScreen() {
           lyrics: songwriterPayload.lyrics,
           durationMs: 30000,
           subscriptionTier: subscription.tier,
+          format,
+          voiceId,
+          voiceLabel,
         });
         if (myRequest !== requestRef.current) return;
 
-        setAudioUrl(getAbsoluteAudioUrl(compose.audioUrl));
+        // Prefer the explicit MP3 preview URL when the server provides it.
+        // Lossless masters (WAV/AIFF) cannot be streamed inline by every
+        // platform, so the server hands us a sibling MP3 just for preview.
+        const playableUrl = compose.previewMp3Url ?? compose.audioUrl;
+        setAudioUrl(getAbsoluteAudioUrl(playableUrl));
+        if (compose.transcodeFailed && compose.message) {
+          setFormatNotice(compose.message);
+        }
         setProgress(1);
         if (Platform.OS !== "web") {
           void Haptics.notificationAsync(
@@ -130,9 +206,11 @@ export default function CreateScreen() {
         const message =
           err instanceof QuotaExceededError
             ? `${err.message} Upgrade your plan to keep creating.`
-            : err instanceof Error
-              ? err.message
-              : "Generation failed";
+            : err instanceof FormatLockedError
+              ? `${err.message} Pick MP3 or upgrade your plan.`
+              : err instanceof Error
+                ? err.message
+                : "Generation failed";
         setError(message);
         setProgress(0);
         if (Platform.OS !== "web") {
@@ -228,6 +306,13 @@ export default function CreateScreen() {
             setHook={setHook}
             tierLabel={tier.tier}
             error={error}
+            voiceKey={voiceKey}
+            setVoiceKey={setVoiceKey}
+            voiceprint={voiceprint}
+            library={library}
+            format={format}
+            setFormat={setFormat}
+            tierFormats={tierFormats}
           />
         ) : null}
 
@@ -250,6 +335,7 @@ export default function CreateScreen() {
             coverIndex={coverIndex}
             artistName={profile.stageName}
             audioUrl={audioUrl}
+            formatNotice={formatNotice}
           />
         ) : null}
       </ScrollView>
@@ -307,6 +393,13 @@ function BriefStep({
   setHook,
   tierLabel,
   error,
+  voiceKey,
+  setVoiceKey,
+  voiceprint,
+  library,
+  format,
+  setFormat,
+  tierFormats,
 }: {
   genre: Genre;
   setGenre: (g: Genre) => void;
@@ -318,6 +411,13 @@ function BriefStep({
   setHook: (h: string) => void;
   tierLabel: string;
   error: string | null;
+  voiceKey: string;
+  setVoiceKey: (v: string) => void;
+  voiceprint: Voiceprint | null;
+  library: VoiceLibraryItem[];
+  format: AudioFormat;
+  setFormat: (f: AudioFormat) => void;
+  tierFormats: readonly AudioFormat[];
 }) {
   const colors = useColors();
   return (
@@ -437,6 +537,67 @@ function BriefStep({
             },
           ]}
         />
+      </Field>
+
+      <Field
+        label="Lead vocal"
+        caption={
+          voiceprint
+            ? "Pick a voice from the curated library or use your own clone."
+            : "Pick a voice from the curated library. Clone your own on Mogul."
+        }
+      >
+        <View style={styles.pillWrap}>
+          <Pill
+            label="Studio default"
+            selected={voiceKey === "default"}
+            variant="accent"
+            onPress={() => setVoiceKey("default")}
+          />
+          {voiceprint ? (
+            <Pill
+              label={`My voice · ${voiceprint.voiceName}`}
+              selected={voiceKey === voiceprint.voiceId}
+              variant="accent"
+              onPress={() => setVoiceKey(voiceprint.voiceId)}
+            />
+          ) : null}
+          {library.map((v) => (
+            <Pill
+              key={v.id}
+              label={`${v.name} · ${v.kind}`}
+              selected={voiceKey === v.id}
+              variant="accent"
+              onPress={() => setVoiceKey(v.id)}
+            />
+          ))}
+        </View>
+      </Field>
+
+      <Field
+        label="Master format"
+        caption={`Available on ${tierLabel}: ${tierFormats
+          .map((f) => FORMAT_LABELS[f])
+          .join(" · ")}`}
+      >
+        <View style={styles.pillWrap}>
+          {(["mp3", "wav16", "wav24", "aiff"] as AudioFormat[]).map((f) => {
+            const allowed = tierFormats.includes(f);
+            return (
+              <Pill
+                key={f}
+                label={
+                  allowed ? FORMAT_LABELS[f] : `${FORMAT_LABELS[f]} · locked`
+                }
+                selected={format === f}
+                variant="accent"
+                onPress={() => {
+                  if (allowed) setFormat(f);
+                }}
+              />
+            );
+          })}
+        </View>
       </Field>
     </View>
   );
@@ -577,6 +738,7 @@ function PreviewStep({
   coverIndex,
   artistName,
   audioUrl,
+  formatNotice,
 }: {
   payload: SongwriterPayload;
   genre: Genre;
@@ -584,6 +746,7 @@ function PreviewStep({
   coverIndex: number;
   artistName: string;
   audioUrl: string | null;
+  formatNotice: string | null;
 }) {
   const colors = useColors();
   return (
@@ -597,6 +760,32 @@ function PreviewStep({
           {artistName}
         </Text>
       </View>
+
+      {formatNotice ? (
+        <View
+          style={[
+            styles.errorBanner,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+              borderRadius: colors.radius,
+              alignSelf: "stretch",
+            },
+          ]}
+        >
+          <Feather name="alert-triangle" size={16} color={colors.accent} />
+          <Text
+            style={{
+              color: colors.foreground,
+              fontFamily: "Inter_500Medium",
+              fontSize: 12,
+              flex: 1,
+            }}
+          >
+            {formatNotice}
+          </Text>
+        </View>
+      ) : null}
 
       {/* Real audio player */}
       {audioUrl ? (

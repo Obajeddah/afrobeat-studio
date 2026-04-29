@@ -27,9 +27,28 @@ export interface SongwriterPayload {
 export interface ComposeMusicResponse {
   songId: string;
   audioUrl: string;
+  masterObjectKey?: string;
+  format?: "mp3" | "wav16" | "wav24" | "aiff";
+  formatExtension?: string;
+  contentType?: string;
   sizeBytes: number;
   durationMs: number;
   quota: { used: number; limit: number; tier: SubscriptionTier };
+  previewMp3Url?: string;
+  transcodeFailed?: boolean;
+  message?: string;
+  requestedFormat?: string;
+}
+
+export class FormatLockedError extends Error {
+  requestedFormat: string;
+  allowedFormats: string[];
+  constructor(message: string, requestedFormat: string, allowedFormats: string[]) {
+    super(message);
+    this.name = "FormatLockedError";
+    this.requestedFormat = requestedFormat;
+    this.allowedFormats = allowedFormats;
+  }
 }
 
 export interface UsageResponse {
@@ -168,10 +187,17 @@ export async function composeMusic(input: {
   lyrics?: SongLyrics;
   durationMs?: number;
   subscriptionTier?: SubscriptionTier;
+  format?: "mp3" | "wav16" | "wav24" | "aiff";
+  voiceId?: string;
+  voiceLabel?: string;
+  sampleHint?: string;
 }): Promise<ComposeMusicResponse> {
   const res = await apiFetch(`${getApiBaseUrl()}/api/compose-music`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Subscription-Tier": input.subscriptionTier ?? "Free",
+    },
     body: JSON.stringify(input),
   });
 
@@ -184,6 +210,18 @@ export async function composeMusic(input: {
       detail.used ?? 0,
       detail.limit ?? 0,
     );
+  }
+
+  if (res.status === 403) {
+    const { body, message } = await parseError(res, "Format not available on your plan");
+    const detail = body as { error?: string; requestedFormat?: string; allowedFormats?: string[] };
+    if (detail.error === "format_locked") {
+      throw new FormatLockedError(
+        message,
+        detail.requestedFormat ?? input.format ?? "mp3",
+        detail.allowedFormats ?? ["mp3"],
+      );
+    }
   }
 
   if (!res.ok) {
@@ -451,4 +489,257 @@ export async function getTerms(countryCode?: string): Promise<PolicyResponse> {
   const res = await apiFetch(url);
   if (!res.ok) throw new Error("Could not load terms");
   return (await res.json()) as PolicyResponse;
+}
+
+// ----------------------- Profile socials -----------------------------------
+import type {
+  AudioFormat,
+  DspName,
+  ServerRelease,
+  SocialLink,
+  Voiceprint,
+  VoiceLibraryItem,
+  VoiceSample,
+  SampleKind,
+} from "./types";
+
+export async function getSocials(): Promise<SocialLink[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/profile/socials`);
+  if (!res.ok) throw new Error("Could not load socials");
+  const j = (await res.json()) as { socials: SocialLink[] };
+  return j.socials;
+}
+export async function putSocials(socials: SocialLink[]): Promise<SocialLink[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/profile/socials`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ socials }),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not save socials");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { socials: SocialLink[] };
+  return j.socials;
+}
+
+// ----------------------- Voice library / clone / samples -------------------
+export async function getVoiceLibrary(): Promise<VoiceLibraryItem[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/voice/library`);
+  if (!res.ok) throw new Error("Could not load voice library");
+  const j = (await res.json()) as { voices: VoiceLibraryItem[] };
+  return j.voices;
+}
+export async function getMyVoiceprint(): Promise<Voiceprint | null> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/voice/me`);
+  if (!res.ok) throw new Error("Could not load voiceprint");
+  const j = (await res.json()) as { voiceprint: Voiceprint | null };
+  return j.voiceprint;
+}
+export async function cloneVoice(input: {
+  voiceName: string;
+  consentText: string;
+  audioBase64: string;
+  mimeType?: "audio/wav" | "audio/mpeg" | "audio/m4a" | "audio/x-m4a" | "audio/mp4";
+  subscriptionTier: SubscriptionTier;
+}): Promise<Voiceprint> {
+  const { subscriptionTier, ...body } = input;
+  const res = await apiFetch(`${getApiBaseUrl()}/api/voice/clone`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Subscription-Tier": subscriptionTier,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Voice clone failed");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { voiceprint: Voiceprint };
+  return j.voiceprint;
+}
+export async function deleteMyVoiceprint(): Promise<void> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/voice/clone`, { method: "DELETE" });
+  if (!res.ok) throw new Error("Could not delete voiceprint");
+}
+export async function listSamples(): Promise<VoiceSample[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/voice/samples`);
+  if (!res.ok) throw new Error("Could not load samples");
+  const j = (await res.json()) as { samples: VoiceSample[] };
+  return j.samples;
+}
+export async function uploadSample(input: {
+  name: string;
+  kind: SampleKind;
+  durationSec: number;
+  format: "wav" | "mp3" | "m4a";
+  audioBase64: string;
+  subscriptionTier: SubscriptionTier;
+}): Promise<VoiceSample> {
+  const { subscriptionTier, ...body } = input;
+  const res = await apiFetch(`${getApiBaseUrl()}/api/voice/samples`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Subscription-Tier": subscriptionTier,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not save sample");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { sample: VoiceSample };
+  return j.sample;
+}
+export async function deleteSample(id: string): Promise<void> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/api/voice/samples/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  if (!res.ok) throw new Error("Could not delete sample");
+}
+export function getSampleStreamUrl(id: string): string {
+  return `${getApiBaseUrl()}/api/voice/samples/${encodeURIComponent(id)}/audio`;
+}
+
+// ----------------------- Releases ------------------------------------------
+export async function getCoverUploadUrl(): Promise<string> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/releases/cover-upload-url`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Cover upload URL failed");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { uploadUrl: string };
+  return j.uploadUrl;
+}
+
+export async function uploadCoverArt(uploadUrl: string, blob: Blob): Promise<void> {
+  const res = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": blob.type || "image/jpeg" },
+    body: blob,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Cover upload failed (${res.status}): ${text.slice(0, 200)}`);
+  }
+}
+
+export async function submitRelease(input: {
+  trackId: string;
+  title: string;
+  primaryArtist: string;
+  featuredArtists?: string[];
+  genre: string;
+  secondaryGenre?: string;
+  language: string;
+  mood: string;
+  explicit?: boolean;
+  releaseDate: number;
+  labelName: string;
+  copyright: string;
+  coverObjectPath: string; // /objects/<entityId>
+  audioObjectKey: string;
+  audioFormat: AudioFormat;
+  dsps: DspName[];
+  socialsOverride?: { label: string; url: string }[];
+  subscriptionTier: SubscriptionTier;
+}): Promise<ServerRelease> {
+  const { subscriptionTier, ...body } = input;
+  const res = await apiFetch(`${getApiBaseUrl()}/api/releases/submit`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Subscription-Tier": subscriptionTier,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const { message, body: detail } = await parseError(res, "Release submit failed");
+    const code = (detail as { error?: string } | null)?.error;
+    if (code === "kyc_required") {
+      const e = new Error(message);
+      e.name = "KycRequiredError";
+      throw e;
+    }
+    if (code === "format_too_low" || code === "format_locked") {
+      const e = new Error(message);
+      e.name = "FormatRequiredError";
+      throw e;
+    }
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { release: ServerRelease };
+  return j.release;
+}
+
+export async function listMyReleases(): Promise<ServerRelease[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/releases`);
+  if (!res.ok) throw new Error("Could not load releases");
+  const j = (await res.json()) as { releases: ServerRelease[] };
+  return j.releases;
+}
+
+export async function getReleaseById(id: string): Promise<ServerRelease> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/releases/${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error("Could not load release");
+  const j = (await res.json()) as { release: ServerRelease };
+  return j.release;
+}
+
+// ----------------------- Admin --------------------------------------------
+export async function adminAuth(token: string): Promise<boolean> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/releases/admin/auth`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Admin-Token": token,
+    },
+    body: "{}",
+  });
+  return res.ok;
+}
+export async function adminListQueue(): Promise<ServerRelease[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/releases/admin/queue`);
+  if (!res.ok) throw new Error("Admin access required");
+  const j = (await res.json()) as { queue: ServerRelease[] };
+  return j.queue;
+}
+export async function adminApprove(id: string, note?: string): Promise<ServerRelease> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/api/releases/admin/${encodeURIComponent(id)}/approve`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note }),
+    },
+  );
+  if (!res.ok) {
+    const { message } = await parseError(res, "Approve failed");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { release: ServerRelease };
+  return j.release;
+}
+export async function adminReject(id: string, reason: string): Promise<ServerRelease> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/api/releases/admin/${encodeURIComponent(id)}/reject`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    },
+  );
+  if (!res.ok) {
+    const { message } = await parseError(res, "Reject failed");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { release: ServerRelease };
+  return j.release;
 }

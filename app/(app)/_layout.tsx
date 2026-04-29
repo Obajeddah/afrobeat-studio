@@ -41,6 +41,10 @@ export default function AppLayout() {
       <Stack.Screen name="create" options={{ presentation: "modal" }} />
       <Stack.Screen name="track/[id]" />
       <Stack.Screen name="distribute/[id]" />
+      <Stack.Screen name="release/[id]" />
+      <Stack.Screen name="profile/edit" options={{ presentation: "modal" }} />
+      <Stack.Screen name="profile/voice" options={{ presentation: "modal" }} />
+      <Stack.Screen name="profile/admin" options={{ presentation: "modal" }} />
       <Stack.Screen name="subscription" options={{ presentation: "modal" }} />
       <Stack.Screen name="withdraw" />
       <Stack.Screen name="kyc" />

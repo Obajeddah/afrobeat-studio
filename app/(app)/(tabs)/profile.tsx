@@ -35,6 +35,7 @@ export default function ProfileScreen() {
     totalPlays,
     liveTracksCount,
     availableBalanceNgn,
+    isAdmin,
   } = useApp();
   const tier = useTierLimits();
   const isWeb = Platform.OS === "web";
@@ -251,6 +252,29 @@ export default function ProfileScreen() {
             />
             <Divider />
             <ListRow icon="bell" label="Notifications" toggle defaultOn />
+            <Divider />
+            <ListRow
+              icon="mic"
+              label="Voice & samples"
+              caption={
+                tier.tier === "Mogul"
+                  ? "Clone your voice + manage beat/voice samples"
+                  : "Save vocal & beat ideas · clone voice on Mogul"
+              }
+              onPress={() => router.push("/profile/voice")}
+              badge={tier.tier === "Mogul" ? undefined : "Mogul"}
+            />
+            {isAdmin ? (
+              <>
+                <Divider />
+                <ListRow
+                  icon="shield"
+                  label="Releases QC"
+                  caption="Approve or reject pending releases"
+                  onPress={() => router.push("/profile/admin")}
+                />
+              </>
+            ) : null}
           </View>
         </View>
 

@@ -1,13 +1,15 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { SEED_TRACKS } from "./seed";
-import type { Release, Subscription, Track } from "./types";
+import type { Release, SocialLink, Subscription, Track } from "./types";
 
 const KEYS = {
   TRACKS: "afrobeat.tracks.v1",
   RELEASES: "afrobeat.releases.v1",
   SUBSCRIPTION: "afrobeat.subscription.v1",
   ARTIST_PROFILE: "afrobeat.profile.v1",
+  ADMIN_TOKEN: "afrobeat.admin.token.v1",
+  SOCIALS_CACHE: "afrobeat.socials.cache.v1",
 };
 
 export interface ArtistProfile {
@@ -15,12 +17,20 @@ export interface ArtistProfile {
   city: string;
   bio: string;
   email?: string;
+  // Local cache of socials. Server is the source of truth, but we cache so
+  // the profile screen has data the moment it mounts (offline-friendly).
+  socials?: SocialLink[];
+  // Per-track default audio format. Persisted so the user doesn't have to
+  // re-pick on every Studio session.
+  preferredFormat?: "mp3" | "wav16" | "wav24" | "aiff";
 }
 
 const DEFAULT_PROFILE: ArtistProfile = {
   stageName: "Your Stage Name",
   city: "Lagos",
   bio: "Independent artist creating the sound of new Africa.",
+  socials: [],
+  preferredFormat: "mp3",
 };
 
 const DEFAULT_SUBSCRIPTION: Subscription = {
@@ -84,6 +94,22 @@ export async function loadProfile(): Promise<ArtistProfile> {
 
 export async function saveProfile(p: ArtistProfile): Promise<void> {
   await AsyncStorage.setItem(KEYS.ARTIST_PROFILE, JSON.stringify(p));
+}
+
+export async function loadAdminToken(): Promise<string | null> {
+  try {
+    return (await AsyncStorage.getItem(KEYS.ADMIN_TOKEN)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAdminToken(token: string | null): Promise<void> {
+  if (token == null) {
+    await AsyncStorage.removeItem(KEYS.ADMIN_TOKEN);
+    return;
+  }
+  await AsyncStorage.setItem(KEYS.ADMIN_TOKEN, token);
 }
 
 export async function clearAll(): Promise<void> {
