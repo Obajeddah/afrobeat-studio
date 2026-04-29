@@ -1,0 +1,52 @@
+import { useAuth } from "@clerk/expo";
+import { Redirect, Stack } from "expo-router";
+import React from "react";
+import { ActivityIndicator, View } from "react-native";
+
+// Auth gate for the entire authenticated surface of the app. Any route nested
+// under (app) — tabs, modals, deep screens — requires a Clerk session. We
+// silently redirect signed-out callers to the public landing screen so they
+// never see protected UI flicker before being sent to sign in.
+export default function AppLayout() {
+  const { isLoaded, isSignedIn } = useAuth();
+
+  if (!isLoaded) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "#0a0014",
+        }}
+      >
+        <ActivityIndicator color="#ec4899" size="large" />
+      </View>
+    );
+  }
+
+  if (!isSignedIn) {
+    return <Redirect href="/(auth)/landing" />;
+  }
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: "#0a0014" },
+        animation: "slide_from_right",
+      }}
+    >
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="create" options={{ presentation: "modal" }} />
+      <Stack.Screen name="track/[id]" />
+      <Stack.Screen name="distribute/[id]" />
+      <Stack.Screen name="subscription" options={{ presentation: "modal" }} />
+      <Stack.Screen name="withdraw" />
+      <Stack.Screen name="kyc" />
+      <Stack.Screen name="sync" />
+      <Stack.Screen name="support" />
+      <Stack.Screen name="terms" />
+    </Stack>
+  );
+}

@@ -1,3 +1,4 @@
+import { useAuth, useUser } from "@clerk/expo";
 import { Feather } from "@expo/vector-icons";
 import * as Linking from "expo-linking";
 import { LinearGradient } from "expo-linear-gradient";
@@ -71,6 +72,27 @@ export default function ProfileScreen() {
   const onSyncMarketplace = () => router.push("/sync");
   const onContactSupport = () => router.push("/support");
   const onTerms = () => router.push("/terms");
+
+  const { signOut } = useAuth();
+  const { user } = useUser();
+  const onSignOut = () => {
+    Alert.alert(
+      "Sign out?",
+      "You'll need to sign back in to access your tracks and earnings.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Sign out",
+          style: "destructive",
+          onPress: async () => {
+            await signOut();
+            // The (app) layout will detect the missing session on its next
+            // render and redirect to /(auth)/landing automatically.
+          },
+        },
+      ],
+    );
+  };
 
   const openLink = async (url: string, fallbackTitle: string) => {
     try {
@@ -294,6 +316,14 @@ export default function ProfileScreen() {
               icon="file-text"
               label="Terms & royalty policy"
               onPress={onTerms}
+            />
+            <Divider />
+            <ListRow
+              icon="log-out"
+              label="Sign out"
+              caption={user?.primaryEmailAddress?.emailAddress ?? undefined}
+              onPress={onSignOut}
+              statusColor="#f87171"
             />
           </View>
         </View>
