@@ -74,6 +74,11 @@ export interface Subscription {
   renewsAt: number | null;
   flutterwaveLinked: boolean;
   monthlyTracksUsed: number;
+  // Cumulative NGN withdrawn over the lifetime of the account. Used to derive
+  // `availableBalanceNgn = totalEarningsNgn - withdrawnNgn` for the Withdraw screen.
+  withdrawnNgn?: number;
+  // Persisted bank destination so the Withdraw screen can prefill on next visit.
+  payoutBank?: { code: string; name: string; accountNumber: string; accountName: string } | null;
 }
 
 export interface DiscoverArtist {

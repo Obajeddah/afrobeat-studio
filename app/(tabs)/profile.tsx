@@ -33,10 +33,13 @@ export default function ProfileScreen() {
     tracks,
     totalPlays,
     liveTracksCount,
-    linkFlutterwave,
+    availableBalanceNgn,
   } = useApp();
   const tier = useTierLimits();
   const isWeb = Platform.OS === "web";
+
+  const fmtNaira = (n: number) =>
+    `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 0 })}`;
 
   const accountAgeDays = tracks.length
     ? Math.floor(
@@ -48,24 +51,8 @@ export default function ProfileScreen() {
 
   // ---- Action handlers for every row in the profile screen --------------
   const onEditProfile = () => router.push("/profile/edit");
-
-  const onStartKYC = () => {
-    Alert.alert(
-      "Verify your identity",
-      "KYC review takes ~24 hours. We'll need a government ID and a selfie. Continue?",
-      [
-        { text: "Not now", style: "cancel" },
-        {
-          text: "Start verification",
-          onPress: () =>
-            Alert.alert(
-              "Verification started",
-              "We've queued your KYC review. You'll get a notification when it's complete.",
-            ),
-        },
-      ],
-    );
-  };
+  const onWithdraw = () => router.push("/withdraw");
+  const onStartKYC = () => router.push("/kyc");
 
   const onInviteCollaborators = async () => {
     try {
@@ -81,24 +68,9 @@ export default function ProfileScreen() {
   };
 
   const onAnalytics = () => router.push("/(tabs)/earnings");
-
-  const onSyncMarketplace = () => {
-    if (tier.tier !== "Mogul") {
-      Alert.alert(
-        "Mogul plan required",
-        "Sync licensing is part of the Mogul tier. Upgrade to license your tracks for film, TV and ads.",
-        [
-          { text: "Maybe later", style: "cancel" },
-          { text: "See Mogul", onPress: () => router.push("/subscription") },
-        ],
-      );
-      return;
-    }
-    Alert.alert(
-      "Sync licensing",
-      "Your catalogue is being submitted to our sync partners. Briefs land in your inbox weekly.",
-    );
-  };
+  const onSyncMarketplace = () => router.push("/sync");
+  const onContactSupport = () => router.push("/support");
+  const onTerms = () => router.push("/terms");
 
   const openLink = async (url: string, fallbackTitle: string) => {
     try {
@@ -115,10 +87,6 @@ export default function ProfileScreen() {
 
   const onHelpCenter = () =>
     openLink("https://afrobeatstudio.app/help", "Help center");
-  const onContactSupport = () =>
-    openLink("mailto:support@afrobeatstudio.app", "Contact support");
-  const onTerms = () =>
-    openLink("https://afrobeatstudio.app/terms", "Terms & royalty policy");
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -238,19 +206,17 @@ export default function ProfileScreen() {
             />
             <Divider />
             <ListRow
-              icon="credit-card"
-              label="Flutterwave payouts"
+              icon="arrow-up-right"
+              label="Withdraw funds"
               caption={
-                subscription.flutterwaveLinked
-                  ? "Connected · GTBank ****1820"
-                  : "Connect for instant payouts"
+                subscription.payoutBank
+                  ? `${fmtNaira(availableBalanceNgn)} available · ${subscription.payoutBank.name}`
+                  : `${fmtNaira(availableBalanceNgn)} available · Opay, PalmPay, Kuda + every Nigerian bank`
               }
-              actionLabel={
-                subscription.flutterwaveLinked ? "Manage" : "Connect"
-              }
-              onPress={() => linkFlutterwave()}
+              actionLabel="Withdraw"
+              onPress={onWithdraw}
               statusColor={
-                subscription.flutterwaveLinked ? colors.success : colors.accent
+                availableBalanceNgn > 0 ? colors.success : colors.mutedForeground
               }
             />
             <Divider />

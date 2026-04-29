@@ -116,7 +116,7 @@ export class PaymentNotConfiguredError extends Error {
   }
 }
 
-function getApiBaseUrl(): string {
+export function getApiBaseUrl(): string {
   const domain = process.env.EXPO_PUBLIC_DOMAIN;
   if (domain) return `https://${domain}`;
   if (typeof window !== "undefined" && window.location) {
@@ -308,4 +308,147 @@ export async function getPricing(opts?: { currency?: string }): Promise<PricingR
     throw new Error(message);
   }
   return (await res.json()) as PricingResponse;
+}
+
+// ----------------------- Withdraw / payouts ---------------------------------
+export interface Bank { code: string; name: string }
+export async function listBanks(): Promise<Bank[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/payouts/banks`);
+  if (!res.ok) throw new Error("Could not load banks");
+  const j = (await res.json()) as { banks: Bank[] };
+  return j.banks;
+}
+export async function resolveAccount(input: { accountNumber: string; bankCode: string }): Promise<{ accountName: string; accountNumber: string }> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/payouts/resolve-account`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not verify account");
+    throw new Error(message);
+  }
+  return (await res.json()) as { accountName: string; accountNumber: string };
+}
+export interface InitiateTransferResponse {
+  reference: string; status: string; message: string; transferId?: number;
+}
+export async function initiateTransfer(input: {
+  amountNgn: number; accountNumber: string; bankCode: string; accountName: string; narration?: string;
+}): Promise<InitiateTransferResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/payouts/initiate-transfer`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Withdrawal failed");
+    throw new Error(message);
+  }
+  return (await res.json()) as InitiateTransferResponse;
+}
+
+// ----------------------- KYC -----------------------------------------------
+export type KycStatus = "not_started" | "pending_review" | "verified" | "rejected";
+export interface KycStatusResponse {
+  status: KycStatus; fullName?: string; idType?: "BVN" | "NIN"; idNumberLast4?: string;
+  submittedAt?: number; verifiedAt?: number; rejectionReason?: string;
+}
+export async function getKycStatus(): Promise<KycStatusResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/kyc/status`);
+  if (!res.ok) throw new Error("Could not load KYC status");
+  return (await res.json()) as KycStatusResponse;
+}
+export async function submitKyc(input: {
+  fullName: string; dob: string; idType: "BVN" | "NIN"; idNumber: string; address: string; phone?: string;
+}): Promise<{ status: KycStatus; message: string }> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/kyc/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not submit KYC");
+    throw new Error(message);
+  }
+  return (await res.json()) as { status: KycStatus; message: string };
+}
+
+// ----------------------- Sync briefs ---------------------------------------
+export interface SyncBrief {
+  id: string; client: string; title: string; category: string;
+  budgetUsd: [number, number]; budgetLabel: string; daysLeft: number;
+  description: string; vibes: string[]; exclusivity: string; deadline: number; region: string;
+}
+export async function listSyncBriefs(): Promise<SyncBrief[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/sync/briefs`);
+  if (!res.ok) throw new Error("Could not load briefs");
+  const j = (await res.json()) as { briefs: SyncBrief[] };
+  return j.briefs;
+}
+export interface SyncSubmission {
+  id: string; briefId: string; trackId: string; trackTitle: string; artist: string;
+  pitchNote?: string; submittedAt: number; status: "received" | "shortlisted" | "passed" | "won";
+}
+export async function listSyncSubmissions(): Promise<SyncSubmission[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/sync/submissions`);
+  if (!res.ok) throw new Error("Could not load submissions");
+  const j = (await res.json()) as { submissions: SyncSubmission[] };
+  return j.submissions;
+}
+// `subscriptionTier` is forwarded as `X-Subscription-Tier`; the server enforces
+// Mogul-only on this endpoint so the client gating cannot be bypassed via
+// direct API calls from outside the app.
+export async function submitToSyncBrief(input: {
+  briefId: string; trackId: string; trackTitle: string; artist: string; pitchNote?: string;
+  subscriptionTier: SubscriptionTier;
+}): Promise<{ submission: SyncSubmission; message: string }> {
+  const { subscriptionTier, ...body } = input;
+  const res = await apiFetch(`${getApiBaseUrl()}/api/sync/submit`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Subscription-Tier": subscriptionTier,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Submission failed");
+    throw new Error(message);
+  }
+  return (await res.json()) as { submission: SyncSubmission; message: string };
+}
+
+// ----------------------- Support chat --------------------------------------
+export interface ChatMessage { role: "user" | "assistant"; content: string }
+export interface ChatResponse { reply: string; handoff: boolean; humanQueueEta: string | null }
+export async function sendChat(messages: ChatMessage[]): Promise<ChatResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages }),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Chat failed");
+    throw new Error(message);
+  }
+  return (await res.json()) as ChatResponse;
+}
+
+// ----------------------- Country-tailored terms ----------------------------
+export interface CountryPolicy {
+  country: string; countryCode: string; flag: string; jurisdiction: string;
+  governingLaw: string; consumerRights: string; refundWindow: string;
+  dataProtection: string; royaltyTaxNote: string; disputeForum: string; body: string;
+}
+export interface PolicyResponse {
+  detectedCountryCode: string; policy: CountryPolicy; availableCountries: string[];
+}
+export async function getTerms(countryCode?: string): Promise<PolicyResponse> {
+  const url = countryCode
+    ? `${getApiBaseUrl()}/api/policies/terms/${encodeURIComponent(countryCode)}`
+    : `${getApiBaseUrl()}/api/policies/terms`;
+  const res = await apiFetch(url);
+  if (!res.ok) throw new Error("Could not load terms");
+  return (await res.json()) as PolicyResponse;
 }

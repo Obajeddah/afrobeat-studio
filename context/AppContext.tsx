@@ -47,7 +47,13 @@ interface AppContextValue {
 
   updateProfile: (p: Partial<ArtistProfile>) => void;
 
+  recordWithdrawal: (
+    amountNgn: number,
+    bank: { code: string; name: string; accountNumber: string; accountName: string },
+  ) => void;
+
   totalEarningsNgn: number;
+  availableBalanceNgn: number;
   totalPlays: number;
   liveTracksCount: number;
 }
@@ -63,6 +69,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     renewsAt: null,
     flutterwaveLinked: false,
     monthlyTracksUsed: 0,
+    withdrawnNgn: 0,
+    payoutBank: null,
   });
   const [profile, setProfile] = useState<ArtistProfile>({
     stageName: "Your Stage Name",
@@ -197,9 +205,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const recordWithdrawal = useCallback<AppContextValue["recordWithdrawal"]>(
+    (amountNgn, bank) => {
+      setSubscription((prev) => {
+        const next: Subscription = {
+          ...prev,
+          flutterwaveLinked: true,
+          withdrawnNgn: (prev.withdrawnNgn ?? 0) + amountNgn,
+          payoutBank: bank,
+        };
+        void saveSubscription(next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const totalEarningsNgn = useMemo(
     () => tracks.reduce((s, t) => s + t.earningsNgn, 0),
     [tracks],
+  );
+  const availableBalanceNgn = useMemo(
+    () => Math.max(0, totalEarningsNgn - (subscription.withdrawnNgn ?? 0)),
+    [totalEarningsNgn, subscription.withdrawnNgn],
   );
   const totalPlays = useMemo(
     () => tracks.reduce((s, t) => s + t.plays, 0),
@@ -223,7 +251,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSubscriptionTier,
     linkFlutterwave,
     updateProfile,
+    recordWithdrawal,
     totalEarningsNgn,
+    availableBalanceNgn,
     totalPlays,
     liveTracksCount,
   };
