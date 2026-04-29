@@ -1,0 +1,92 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import { SEED_TRACKS } from "./seed";
+import type { Release, Subscription, Track } from "./types";
+
+const KEYS = {
+  TRACKS: "afrobeat.tracks.v1",
+  RELEASES: "afrobeat.releases.v1",
+  SUBSCRIPTION: "afrobeat.subscription.v1",
+  ARTIST_PROFILE: "afrobeat.profile.v1",
+};
+
+export interface ArtistProfile {
+  stageName: string;
+  city: string;
+  bio: string;
+}
+
+const DEFAULT_PROFILE: ArtistProfile = {
+  stageName: "Your Stage Name",
+  city: "Lagos",
+  bio: "Independent artist creating the sound of new Africa.",
+};
+
+const DEFAULT_SUBSCRIPTION: Subscription = {
+  tier: "Free",
+  renewsAt: null,
+  flutterwaveLinked: false,
+  monthlyTracksUsed: 1,
+};
+
+export async function loadTracks(): Promise<Track[]> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.TRACKS);
+    if (!raw) {
+      await AsyncStorage.setItem(KEYS.TRACKS, JSON.stringify(SEED_TRACKS));
+      return SEED_TRACKS;
+    }
+    return JSON.parse(raw) as Track[];
+  } catch {
+    return SEED_TRACKS;
+  }
+}
+
+export async function saveTracks(tracks: Track[]): Promise<void> {
+  await AsyncStorage.setItem(KEYS.TRACKS, JSON.stringify(tracks));
+}
+
+export async function loadReleases(): Promise<Release[]> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.RELEASES);
+    return raw ? (JSON.parse(raw) as Release[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveReleases(releases: Release[]): Promise<void> {
+  await AsyncStorage.setItem(KEYS.RELEASES, JSON.stringify(releases));
+}
+
+export async function loadSubscription(): Promise<Subscription> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.SUBSCRIPTION);
+    return raw ? (JSON.parse(raw) as Subscription) : DEFAULT_SUBSCRIPTION;
+  } catch {
+    return DEFAULT_SUBSCRIPTION;
+  }
+}
+
+export async function saveSubscription(s: Subscription): Promise<void> {
+  await AsyncStorage.setItem(KEYS.SUBSCRIPTION, JSON.stringify(s));
+}
+
+export async function loadProfile(): Promise<ArtistProfile> {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.ARTIST_PROFILE);
+    return raw ? (JSON.parse(raw) as ArtistProfile) : DEFAULT_PROFILE;
+  } catch {
+    return DEFAULT_PROFILE;
+  }
+}
+
+export async function saveProfile(p: ArtistProfile): Promise<void> {
+  await AsyncStorage.setItem(KEYS.ARTIST_PROFILE, JSON.stringify(p));
+}
+
+export async function clearAll(): Promise<void> {
+  await Promise.all(
+    Object.values(KEYS).map((k) => AsyncStorage.removeItem(k)),
+  );
+}

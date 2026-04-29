@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "Afrobeat Studio"
+version = "1.0.0"
+id = "artifacts/afrobeat-studio"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 22839
+
+[services.development]
+run = "pnpm --filter @workspace/afrobeat-studio run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/afrobeat-studio", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/afrobeat-studio", "run", "serve" ]
+
+[services.env]
+PORT = "22839"
+BASE_PATH = "/"
