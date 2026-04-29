@@ -164,7 +164,7 @@ export const SUB_TIERS = [
   {
     tier: "Riser" as const,
     usd: 5,
-    fallbackPrice: "$5",
+    fallbackPrice: "£5",
     cadence: "/ month",
     tracksPerMonth: 20,
     platformsCount: 8,
@@ -182,8 +182,8 @@ export const SUB_TIERS = [
   },
   {
     tier: "Pro" as const,
-    usd: 12,
-    fallbackPrice: "$12",
+    usd: 10,
+    fallbackPrice: "£10",
     cadence: "/ month",
     tracksPerMonth: 100,
     platformsCount: 8,
@@ -201,7 +201,7 @@ export const SUB_TIERS = [
   {
     tier: "Mogul" as const,
     usd: 20,
-    fallbackPrice: "$20",
+    fallbackPrice: "£20",
     cadence: "/ month",
     tracksPerMonth: 9999,
     platformsCount: 8,

@@ -220,8 +220,8 @@ export default function SubscriptionScreen() {
             Make more.{"\n"}Earn more.{"\n"}Own more.
           </Text>
           <Text style={styles.heroSub}>
-            Built for African artists going global. $20/mo Mogul plan, billed in
-            your local currency. No setup fees, no hidden cuts.
+            Built for African artists going global. £20/mo Mogul plan, billed
+            in your local currency. No setup fees, no hidden cuts.
           </Text>
         </LinearGradient>
 
@@ -289,7 +289,7 @@ export default function SubscriptionScreen() {
                     { color: colors.mutedForeground },
                   ]}
                 >
-                  {t.usd > 0 ? `${t.cadence} · ~$${t.usd} USD` : t.cadence}
+                  {t.usd > 0 ? `${t.cadence} · ~£${t.usd} GBP` : t.cadence}
                 </Text>
                 <View
                   style={[
