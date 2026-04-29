@@ -23,6 +23,7 @@ import { UsageCard } from "@/components/UsageCard";
 import { useApp, useTierLimits } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { formatPlays, timeAgo } from "@/lib/format";
+import { getKycStatus, type KycStatus } from "@/lib/api";
 
 export default function ProfileScreen() {
   const colors = useColors();
@@ -35,10 +36,28 @@ export default function ProfileScreen() {
     totalPlays,
     liveTracksCount,
     availableBalanceNgn,
+    bankAccounts,
     isAdmin,
   } = useApp();
   const tier = useTierLimits();
   const isWeb = Platform.OS === "web";
+
+  // Track KYC state separately so the Withdraw row can route the user to
+  // the right next step. Refreshed every time the screen mounts.
+  const [kycStatus, setKycStatus] = React.useState<KycStatus>("not_started");
+  React.useEffect(() => {
+    void (async () => {
+      try {
+        const r = await getKycStatus();
+        setKycStatus(r.status);
+      } catch {
+        /* keep "not_started" */
+      }
+    })();
+  }, []);
+  const kycVerified = kycStatus === "verified";
+  const defaultBank =
+    bankAccounts.find((a) => a.isDefault) ?? bankAccounts[0];
 
   const fmtNaira = (n: number) =>
     `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 0 })}`;
@@ -53,8 +72,19 @@ export default function ProfileScreen() {
 
   // ---- Action handlers for every row in the profile screen --------------
   const onEditProfile = () => router.push("/profile/edit");
-  const onWithdraw = () => router.push("/withdraw");
+  // Route the user to the next thing they need to do for a payout, so the
+  // Withdraw button never silently 403s on a bare-bones account.
+  const onWithdraw = () => {
+    if (!kycVerified) {
+      router.push("/kyc");
+    } else if (bankAccounts.length === 0) {
+      router.push("/profile/bank-accounts");
+    } else {
+      router.push("/withdraw");
+    }
+  };
   const onStartKYC = () => router.push("/kyc");
+  const onManageBanks = () => router.push("/profile/bank-accounts");
 
   const onInviteCollaborators = async () => {
     try {
@@ -232,23 +262,56 @@ export default function ProfileScreen() {
               icon="arrow-up-right"
               label="Withdraw funds"
               caption={
-                subscription.payoutBank
-                  ? `${fmtNaira(availableBalanceNgn)} available · ${subscription.payoutBank.name}`
-                  : `${fmtNaira(availableBalanceNgn)} available · Opay, PalmPay, Kuda + every Nigerian bank`
+                !kycVerified
+                  ? `${fmtNaira(availableBalanceNgn)} available · Verify identity first`
+                  : bankAccounts.length === 0
+                    ? `${fmtNaira(availableBalanceNgn)} available · Add a payout bank`
+                    : `${fmtNaira(availableBalanceNgn)} available · ${defaultBank!.bankName} ••••${defaultBank!.accountNumber.slice(-4)}`
               }
-              actionLabel="Withdraw"
+              actionLabel={
+                !kycVerified
+                  ? "Verify"
+                  : bankAccounts.length === 0
+                    ? "Add bank"
+                    : "Withdraw"
+              }
               onPress={onWithdraw}
               statusColor={
-                availableBalanceNgn > 0 ? colors.success : colors.mutedForeground
+                availableBalanceNgn > 0 && kycVerified && bankAccounts.length > 0
+                  ? colors.success
+                  : colors.mutedForeground
               }
             />
             <Divider />
             <ListRow
               icon="shield"
               label="Verify your identity (KYC)"
-              caption="Required for distribution above ₦50,000/month"
-              actionLabel="Start"
+              caption={
+                kycStatus === "verified"
+                  ? "Verified — payouts unlocked"
+                  : kycStatus === "pending_review"
+                    ? "Pending review — usually within 24 hours"
+                    : kycStatus === "rejected"
+                      ? "Rejected — please resubmit"
+                      : "Required to receive payouts and distribute releases"
+              }
+              actionLabel={kycVerified ? undefined : "Start"}
               onPress={onStartKYC}
+              statusColor={kycVerified ? colors.success : undefined}
+            />
+            <Divider />
+            <ListRow
+              icon="credit-card"
+              label="Payout bank accounts"
+              caption={
+                bankAccounts.length === 0
+                  ? kycVerified
+                    ? "Add a Nigerian bank account to receive royalties"
+                    : "Available after identity verification"
+                  : `${bankAccounts.length} saved · ${defaultBank!.bankName} is default`
+              }
+              actionLabel={kycVerified ? "Manage" : undefined}
+              onPress={kycVerified ? onManageBanks : onStartKYC}
             />
             <Divider />
             <ListRow icon="bell" label="Notifications" toggle defaultOn />

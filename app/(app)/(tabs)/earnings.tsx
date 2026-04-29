@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
 import React from "react";
 import {
   Platform,
@@ -18,6 +19,7 @@ import { SectionHeader } from "@/components/SectionHeader";
 import { useApp, useTierLimits } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import { formatNgn, formatPlays, timeAgo } from "@/lib/format";
+import { getKycStatus, type KycStatus } from "@/lib/api";
 
 const PLATFORM_BREAKDOWN = [
   { name: "Spotify", color: "#1DB954", pct: 38 },
@@ -30,19 +32,58 @@ const PLATFORM_BREAKDOWN = [
 
 export default function EarningsScreen() {
   const colors = useColors();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { tracks, totalEarningsNgn, totalPlays, subscription, linkFlutterwave } =
-    useApp();
+  const {
+    tracks,
+    totalEarningsNgn,
+    availableBalanceNgn,
+    totalPlays,
+    bankAccounts,
+  } = useApp();
   const tier = useTierLimits();
   const isWeb = Platform.OS === "web";
+
+  // Mirror the gating used on the Profile tab: KYC first, then bank, then
+  // withdraw. We re-fetch on mount so the screen reflects the latest review
+  // outcome.
+  const [kycStatus, setKycStatus] = React.useState<KycStatus>("not_started");
+  React.useEffect(() => {
+    void (async () => {
+      try {
+        const r = await getKycStatus();
+        setKycStatus(r.status);
+      } catch {
+        /* keep "not_started" */
+      }
+    })();
+  }, []);
+  const kycVerified = kycStatus === "verified";
+  const defaultBank =
+    bankAccounts.find((a) => a.isDefault) ?? bankAccounts[0];
 
   const sortedByEarnings = [...tracks].sort(
     (a, b) => b.earningsNgn - a.earningsNgn,
   );
   const topTracks = sortedByEarnings.slice(0, 3);
 
-  const monthEarnings = Math.round(totalEarningsNgn * 0.42);
-  const pendingPayout = Math.round(totalEarningsNgn * 0.18);
+  // Show "this month" as a 30-day window of streams from real tracks rather
+  // than a hard-coded fraction of total earnings (which on a fresh account
+  // is just zero).
+  const monthEarnings = tracks
+    .filter((t) => Date.now() - t.createdAt < 30 * 24 * 60 * 60 * 1000)
+    .reduce((s, t) => s + t.earningsNgn, 0);
+  const pendingPayout = availableBalanceNgn;
+
+  const onWithdraw = () => {
+    if (!kycVerified) {
+      router.push("/kyc");
+    } else if (bankAccounts.length === 0) {
+      router.push("/profile/bank-accounts");
+    } else {
+      router.push("/withdraw");
+    }
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -91,7 +132,7 @@ export default function EarningsScreen() {
           </View>
         </LinearGradient>
 
-        {/* Pending payout / Flutterwave */}
+        {/* Pending payout — gated on KYC + saved bank account */}
         <View
           style={[
             styles.payoutCard,
@@ -111,29 +152,85 @@ export default function EarningsScreen() {
             <Text style={[styles.payoutValue, { color: colors.foreground }]}>
               {formatNgn(pendingPayout)}
             </Text>
-            {!subscription.flutterwaveLinked ? (
+            {!kycVerified ? (
               <View style={styles.warnRow}>
                 <Feather name="alert-circle" size={12} color={colors.accent} />
                 <Text style={[styles.warnText, { color: colors.accent }]}>
-                  Connect Flutterwave to enable payouts
+                  Verify your identity to enable payouts
+                </Text>
+              </View>
+            ) : bankAccounts.length === 0 ? (
+              <View style={styles.warnRow}>
+                <Feather name="alert-circle" size={12} color={colors.accent} />
+                <Text style={[styles.warnText, { color: colors.accent }]}>
+                  Add a Nigerian bank account on your profile
                 </Text>
               </View>
             ) : (
               <View style={styles.warnRow}>
                 <Feather name="check-circle" size={12} color={colors.success} />
                 <Text style={[styles.warnText, { color: colors.success }]}>
-                  Flutterwave connected · GTBank ****1820
+                  {defaultBank!.bankName} ••••{defaultBank!.accountNumber.slice(-4)}
                 </Text>
               </View>
             )}
           </View>
           <PrimaryButton
-            label={subscription.flutterwaveLinked ? "Withdraw" : "Connect"}
-            icon={subscription.flutterwaveLinked ? "send" : "link"}
-            variant={subscription.flutterwaveLinked ? "gold" : "primary"}
-            onPress={() => linkFlutterwave()}
+            label={
+              !kycVerified
+                ? "Verify"
+                : bankAccounts.length === 0
+                  ? "Add bank"
+                  : "Withdraw"
+            }
+            icon={
+              !kycVerified
+                ? "shield"
+                : bankAccounts.length === 0
+                  ? "credit-card"
+                  : "send"
+            }
+            variant={
+              kycVerified && bankAccounts.length > 0 ? "gold" : "primary"
+            }
+            onPress={onWithdraw}
           />
         </View>
+
+        {!kycVerified ? (
+          <Pressable
+            onPress={() => router.push("/kyc")}
+            style={[
+              styles.callout,
+              {
+                backgroundColor: colors.primary + "12",
+                borderColor: colors.primary,
+                borderRadius: colors.radius,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.calloutIcon,
+                { backgroundColor: colors.primary + "22" },
+              ]}
+            >
+              <Feather name="zap" size={18} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.calloutTitle, { color: colors.foreground }]}>
+                Earn from your music
+              </Text>
+              <Text
+                style={[styles.calloutSub, { color: colors.mutedForeground }]}
+              >
+                Verify BVN, TIN and a Government ID to start receiving royalty
+                payouts.
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={colors.primary} />
+          </Pressable>
+        ) : null}
 
         {/* Platform breakdown */}
         <View style={styles.section}>
@@ -492,4 +589,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  callout: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderWidth: 1,
+  },
+  calloutIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  calloutTitle: { fontFamily: "Inter_700Bold", fontSize: 14 },
+  calloutSub: { fontFamily: "Inter_500Medium", fontSize: 12, marginTop: 2, lineHeight: 16 },
 });

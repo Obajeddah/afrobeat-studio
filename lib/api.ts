@@ -1,13 +1,32 @@
 import type { Genre, Mood, SongLyrics, SubscriptionTier } from "./types";
 import { getDeviceToken, getDeviceTokenSync } from "./device";
 
-// Wrapper around fetch that injects the persistent device token on every
-// API call. Used by the server to dedupe free-preview attempts even when
-// the IP changes (e.g. mobile → wifi switch).
+// Token getter is injected from the React tree (see AppContext) where Clerk's
+// useAuth() hook is available. The server is the source of truth for "who
+// you are" — we send the Clerk session token as a bearer on every call.
+type TokenGetter = () => Promise<string | null>;
+let tokenGetter: TokenGetter | null = null;
+export function setAuthTokenGetter(fn: TokenGetter | null): void {
+  tokenGetter = fn;
+}
+
+// Wrapper around fetch that injects the Clerk Bearer token + a stable
+// device fingerprint. The device token is kept as a secondary identifier
+// for the few unauthenticated endpoints (e.g. /api/songs streaming) so they
+// can rate-limit by device.
 export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  const token = getDeviceTokenSync() ?? (await getDeviceToken());
   const headers = new Headers(init.headers ?? {});
-  if (!headers.has("X-Device-Token")) headers.set("X-Device-Token", token);
+  const deviceToken = getDeviceTokenSync() ?? (await getDeviceToken());
+  if (!headers.has("X-Device-Token")) headers.set("X-Device-Token", deviceToken);
+  if (!headers.has("Authorization") && tokenGetter) {
+    try {
+      const t = await tokenGetter();
+      if (t) headers.set("Authorization", `Bearer ${t}`);
+    } catch {
+      // Clerk not ready yet — request goes out unauthenticated and the
+      // server will return 401 for protected routes.
+    }
+  }
   return fetch(input, { ...init, headers });
 }
 
@@ -371,8 +390,11 @@ export async function resolveAccount(input: { accountNumber: string; bankCode: s
 export interface InitiateTransferResponse {
   reference: string; status: string; message: string; transferId?: number;
 }
+// New shape: the server picks the bank account from the user's saved list
+// (default first). The mobile client never passes account number / bank code
+// at withdraw time anymore — that detail lives on the user's profile.
 export async function initiateTransfer(input: {
-  amountNgn: number; accountNumber: string; bankCode: string; accountName: string; narration?: string;
+  amountNgn: number; bankAccountId?: string; narration?: string;
 }): Promise<InitiateTransferResponse> {
   const res = await apiFetch(`${getApiBaseUrl()}/api/payouts/initiate-transfer`, {
     method: "POST",
@@ -388,17 +410,58 @@ export async function initiateTransfer(input: {
 
 // ----------------------- KYC -----------------------------------------------
 export type KycStatus = "not_started" | "pending_review" | "verified" | "rejected";
+export type GovIdType = "NIN" | "DriversLicense" | "VotersCard" | "Passport";
 export interface KycStatusResponse {
-  status: KycStatus; fullName?: string; idType?: "BVN" | "NIN"; idNumberLast4?: string;
-  submittedAt?: number; verifiedAt?: number; rejectionReason?: string;
+  status: KycStatus;
+  fullName?: string;
+  bvnLast4?: string;
+  tin?: string;
+  govidType?: GovIdType;
+  govidObjectKey?: string;
+  submittedAt?: number;
+  verifiedAt?: number;
+  rejectionReason?: string;
 }
 export async function getKycStatus(): Promise<KycStatusResponse> {
   const res = await apiFetch(`${getApiBaseUrl()}/api/kyc/status`);
   if (!res.ok) throw new Error("Could not load KYC status");
   return (await res.json()) as KycStatusResponse;
 }
+// Get a signed PUT URL to upload the gov-ID image straight to private object
+// storage. The returned `objectPath` is what we pass back in /kyc/submit.
+export async function getKycUploadUrl(): Promise<string> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/kyc/upload-url`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not start ID upload");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { uploadUrl: string };
+  return j.uploadUrl;
+}
+export async function uploadKycImage(uploadUrl: string, blob: Blob): Promise<void> {
+  const res = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { "Content-Type": blob.type || "image/jpeg" },
+    body: blob,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`ID upload failed (${res.status}): ${text.slice(0, 200)}`);
+  }
+}
 export async function submitKyc(input: {
-  fullName: string; dob: string; idType: "BVN" | "NIN"; idNumber: string; address: string; phone?: string;
+  fullName: string;
+  dob: string;
+  address: string;
+  phone?: string;
+  bvn: string;
+  tin: string;
+  govidType: GovIdType;
+  govidObjectPath: string;
 }): Promise<{ status: KycStatus; message: string }> {
   const res = await apiFetch(`${getApiBaseUrl()}/api/kyc/submit`, {
     method: "POST",
@@ -742,4 +805,117 @@ export async function adminReject(id: string, reason: string): Promise<ServerRel
   }
   const j = (await res.json()) as { release: ServerRelease };
   return j.release;
+}
+
+// ----------------------- My tracks -----------------------------------------
+export interface ServerTrack {
+  id: string;
+  title: string;
+  artistName: string;
+  genre: string;
+  mood: string;
+  bpm: number;
+  durationSec: number;
+  coverIndex: number;
+  lyricsHook: string;
+  status: "draft" | "ready" | "live" | "distributing";
+  plays: number;
+  earningsNgn: number;
+  audioObjectKey?: string | null;
+  audioFormat?: string | null;
+  previewMp3Url?: string | null;
+  createdAt: number;
+}
+export async function listMyTracks(): Promise<ServerTrack[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/tracks`);
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not load your tracks");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { tracks: ServerTrack[] };
+  return j.tracks;
+}
+export async function deleteMyTrack(id: string): Promise<void> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/api/tracks/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not delete track");
+    throw new Error(message);
+  }
+}
+
+// ----------------------- Earnings ------------------------------------------
+export interface EarningsResponse {
+  totalNgn: number;
+  availableNgn: number;
+  withdrawnNgn: number;
+  totalPlays: number;
+}
+export async function getEarnings(): Promise<EarningsResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/earnings`);
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not load earnings");
+    throw new Error(message);
+  }
+  return (await res.json()) as EarningsResponse;
+}
+
+// ----------------------- Bank accounts (saved on profile) -----------------
+export interface SavedBankAccount {
+  id: string;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  isDefault: boolean;
+  createdAt: number;
+}
+export async function listBankAccounts(): Promise<SavedBankAccount[]> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/bank-accounts`);
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not load bank accounts");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { accounts: SavedBankAccount[] };
+  return j.accounts;
+}
+export async function addBankAccount(input: {
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  isDefault?: boolean;
+}): Promise<SavedBankAccount> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/bank-accounts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not save bank account");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { account: SavedBankAccount };
+  return j.account;
+}
+export async function deleteBankAccount(id: string): Promise<void> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/api/bank-accounts/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not delete bank account");
+    throw new Error(message);
+  }
+}
+export async function setDefaultBankAccount(id: string): Promise<void> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/api/bank-accounts/${encodeURIComponent(id)}/default`,
+    { method: "PATCH" },
+  );
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not set default account");
+    throw new Error(message);
+  }
 }

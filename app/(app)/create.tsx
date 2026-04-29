@@ -177,7 +177,9 @@ export default function CreateScreen() {
           instrumentation: songwriterPayload.instrumentation,
           lyrics: songwriterPayload.lyrics,
           durationMs: 30000,
-          subscriptionTier: subscription.tier,
+          // Server reads the user's tier + monthly quota from the DB now;
+          // the client used to forward it as a header but that was trivially
+          // spoofable.
           format,
           voiceId,
           voiceLabel,

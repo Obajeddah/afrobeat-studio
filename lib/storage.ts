@@ -1,6 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { SEED_TRACKS } from "./seed";
 import type { Release, SocialLink, Subscription, Track } from "./types";
 
 const KEYS = {
@@ -40,16 +39,16 @@ const DEFAULT_SUBSCRIPTION: Subscription = {
   monthlyTracksUsed: 1,
 };
 
+// Local cache only — the server is the source of truth. The cache is so
+// the home/library screens have something to render the moment they mount,
+// even before the network call completes. A brand-new account has nothing
+// here; we no longer seed dummy tracks at first launch.
 export async function loadTracks(): Promise<Track[]> {
   try {
     const raw = await AsyncStorage.getItem(KEYS.TRACKS);
-    if (!raw) {
-      await AsyncStorage.setItem(KEYS.TRACKS, JSON.stringify(SEED_TRACKS));
-      return SEED_TRACKS;
-    }
-    return JSON.parse(raw) as Track[];
+    return raw ? (JSON.parse(raw) as Track[]) : [];
   } catch {
-    return SEED_TRACKS;
+    return [];
   }
 }
 

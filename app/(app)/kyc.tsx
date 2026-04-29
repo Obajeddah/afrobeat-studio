@@ -1,8 +1,11 @@
 import { Feather } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { Stack, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,7 +18,22 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
-import { getKycStatus, KycStatus, KycStatusResponse, submitKyc } from "@/lib/api";
+import {
+  getKycStatus,
+  getKycUploadUrl,
+  GovIdType,
+  KycStatus,
+  KycStatusResponse,
+  submitKyc,
+  uploadKycImage,
+} from "@/lib/api";
+
+const ID_TYPES: { value: GovIdType; label: string }[] = [
+  { value: "NIN", label: "NIN slip" },
+  { value: "DriversLicense", label: "Driver's License" },
+  { value: "VotersCard", label: "Voter's Card" },
+  { value: "Passport", label: "Passport" },
+];
 
 export default function KycScreen() {
   const colors = useColors();
@@ -28,8 +46,12 @@ export default function KycScreen() {
 
   const [fullName, setFullName] = useState(profile.stageName);
   const [dob, setDob] = useState("");
-  const [idType, setIdType] = useState<"BVN" | "NIN">("BVN");
-  const [idNumber, setIdNumber] = useState("");
+  const [bvn, setBvn] = useState("");
+  const [tin, setTin] = useState("");
+  const [govidType, setGovidType] = useState<GovIdType>("NIN");
+  const [govidObjectPath, setGovidObjectPath] = useState<string>("");
+  const [govidPreviewUri, setGovidPreviewUri] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -47,12 +69,51 @@ export default function KycScreen() {
   }, []);
 
   const dobValid = /^\d{4}-\d{2}-\d{2}$/.test(dob);
-  const idValid = /^\d{11}$/.test(idNumber);
+  const bvnValid = /^\d{11}$/.test(bvn);
+  const tinValid = /^\d{8,14}$/.test(tin);
   const valid =
     fullName.trim().length >= 3 &&
     dobValid &&
-    idValid &&
+    bvnValid &&
+    tinValid &&
+    govidObjectPath.length > 0 &&
     address.trim().length >= 8;
+
+  const onPickGovId = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Permission required", "We need photo access to upload your ID.");
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+        allowsEditing: false,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      setUploading(true);
+      // Get a one-time signed PUT URL, upload the bytes, then keep just the
+      // object path the server returned (in the URL itself) so the submit
+      // call can attach an ACL to it under our user.
+      const uploadUrl = await getKycUploadUrl();
+      // Convert the local file URI to bytes the upload PUT expects.
+      const blob = await (await fetch(asset.uri)).blob();
+      await uploadKycImage(uploadUrl, blob);
+      // The signed URL is also the object's canonical path; the server
+      // strips query params and ACLs the underlying object.
+      setGovidObjectPath(uploadUrl);
+      setGovidPreviewUri(asset.uri);
+    } catch (err) {
+      Alert.alert(
+        "Upload failed",
+        err instanceof Error ? err.message : "Could not upload your ID. Try again.",
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const onSubmit = async () => {
     if (!valid) return;
@@ -61,10 +122,12 @@ export default function KycScreen() {
       const r = await submitKyc({
         fullName: fullName.trim(),
         dob,
-        idType,
-        idNumber,
         address: address.trim(),
         phone: phone.trim() || undefined,
+        bvn,
+        tin,
+        govidType,
+        govidObjectPath,
       });
       const fresh = await getKycStatus();
       setStatus(fresh);
@@ -113,8 +176,9 @@ export default function KycScreen() {
         {showForm ? (
           <>
             <Text style={[styles.intro, { color: colors.mutedForeground }]}>
-              Required to withdraw above ₦50,000/month and to distribute to Spotify
-              and Apple Music. BVN verifies instantly; NIN takes up to 24 hours.
+              Required by Nigerian regulations to receive payouts and to distribute
+              to Spotify, Apple Music, Boomplay and Audiomack. We need your BVN,
+              your Tax Identification Number (TIN), and a photo of one government ID.
             </Text>
 
             <Label colors={colors}>Full legal name</Label>
@@ -137,16 +201,37 @@ export default function KycScreen() {
               keyboardType="numbers-and-punctuation"
             />
 
-            <Label colors={colors}>ID type</Label>
+            <Label colors={colors}>BVN</Label>
+            <Field
+              colors={colors}
+              icon="hash"
+              value={bvn}
+              onChangeText={(s) => setBvn(s.replace(/[^\d]/g, "").slice(0, 11))}
+              placeholder="11-digit Bank Verification Number"
+              keyboardType="number-pad"
+            />
+
+            <Label colors={colors}>Tax Identification Number (TIN)</Label>
+            <Field
+              colors={colors}
+              icon="file-text"
+              value={tin}
+              onChangeText={(s) => setTin(s.replace(/[^\d]/g, "").slice(0, 14))}
+              placeholder="8–14 digits, from FIRS"
+              keyboardType="number-pad"
+            />
+
+            <Label colors={colors}>Government ID type</Label>
             <View style={styles.segment}>
-              {(["BVN", "NIN"] as const).map((t) => (
+              {ID_TYPES.map((t) => (
                 <Pressable
-                  key={t}
-                  onPress={() => setIdType(t)}
+                  key={t.value}
+                  onPress={() => setGovidType(t.value)}
                   style={[
                     styles.segmentBtn,
                     {
-                      backgroundColor: idType === t ? colors.primary : colors.card,
+                      backgroundColor:
+                        govidType === t.value ? colors.primary : colors.card,
                       borderColor: colors.border,
                     },
                   ]}
@@ -154,24 +239,54 @@ export default function KycScreen() {
                   <Text
                     style={[
                       styles.segmentText,
-                      { color: idType === t ? "white" : colors.foreground },
+                      { color: govidType === t.value ? "white" : colors.foreground },
                     ]}
                   >
-                    {t}
+                    {t.label}
                   </Text>
                 </Pressable>
               ))}
             </View>
 
-            <Label colors={colors}>{idType} number</Label>
-            <Field
-              colors={colors}
-              icon="hash"
-              value={idNumber}
-              onChangeText={(s) => setIdNumber(s.replace(/[^\d]/g, "").slice(0, 11))}
-              placeholder="11 digits"
-              keyboardType="number-pad"
-            />
+            <Label colors={colors}>Photo of your {ID_TYPES.find((t) => t.value === govidType)?.label}</Label>
+            <Pressable
+              onPress={uploading ? undefined : onPickGovId}
+              style={[
+                styles.uploader,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: govidObjectPath ? colors.success : colors.border,
+                  borderRadius: colors.radius,
+                },
+              ]}
+            >
+              {govidPreviewUri ? (
+                <Image
+                  source={{ uri: govidPreviewUri }}
+                  style={styles.uploaderPreview}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Feather
+                  name={uploading ? "upload-cloud" : "camera"}
+                  size={28}
+                  color={colors.mutedForeground}
+                />
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.uploaderTitle, { color: colors.foreground }]}>
+                  {uploading
+                    ? "Uploading…"
+                    : govidObjectPath
+                      ? "ID uploaded — tap to replace"
+                      : "Tap to choose photo"}
+                </Text>
+                <Text style={[styles.uploaderHint, { color: colors.mutedForeground }]}>
+                  Sharp, well-lit, all four corners visible. Stored privately.
+                </Text>
+              </View>
+              {uploading ? <ActivityIndicator color={colors.primary} /> : null}
+            </Pressable>
 
             <Label colors={colors}>Residential address</Label>
             <Field
@@ -194,7 +309,7 @@ export default function KycScreen() {
             />
 
             <PrimaryButton
-              label={submitting ? "Submitting…" : `Verify with ${idType}`}
+              label={submitting ? "Submitting…" : "Submit for verification"}
               icon="shield"
               onPress={onSubmit}
               disabled={!valid || submitting}
@@ -202,9 +317,11 @@ export default function KycScreen() {
               style={{ marginTop: 28 }}
             />
             <Text style={[styles.fineprint, { color: colors.mutedForeground }]}>
-              We use Flutterwave for verification. Your {idType} is checked against
-              the official registry. We never store your full number — only the
-              last 4 digits for your records.
+              We use Flutterwave to verify your BVN against the official registry.
+              Your TIN format is checked against FIRS rules. The ID photo is
+              stored privately and only used by our review team. The bank account
+              you add later must match the name on this ID — we will refuse
+              payouts to a third party.
             </Text>
           </>
         ) : null}
@@ -221,12 +338,15 @@ function StatusBanner({
   info: KycStatusResponse;
 }) {
   const colors = useColors();
-  const map: Record<KycStatus, { color: string; icon: keyof typeof Feather.glyphMap; title: string; body: string }> = {
+  const map: Record<
+    KycStatus,
+    { color: string; icon: keyof typeof Feather.glyphMap; title: string; body: string }
+  > = {
     not_started: {
       color: colors.mutedForeground,
       icon: "info",
       title: "Identity not verified",
-      body: "Submit your details below to unlock unlimited withdrawals and distribution.",
+      body: "Submit your details below to unlock withdrawals and distribution.",
     },
     pending_review: {
       color: colors.accent,
@@ -238,7 +358,9 @@ function StatusBanner({
       color: colors.success,
       icon: "check-circle",
       title: "Identity verified",
-      body: `${info.idType ?? "ID"} ending ${info.idNumberLast4 ?? "••••"} verified${info.verifiedAt ? " on " + new Date(info.verifiedAt).toLocaleDateString() : ""}.`,
+      body: `BVN ending ${info.bvnLast4 ?? "••••"} · ${info.govidType ?? "ID"}${
+        info.verifiedAt ? " · " + new Date(info.verifiedAt).toLocaleDateString() : ""
+      }`,
     },
     rejected: {
       color: colors.accent,
@@ -302,7 +424,13 @@ function Field({
   );
 }
 
-function Label({ children, colors }: { children: React.ReactNode; colors: ReturnType<typeof useColors> }) {
+function Label({
+  children,
+  colors,
+}: {
+  children: React.ReactNode;
+  colors: ReturnType<typeof useColors>;
+}) {
   return <Text style={[styles.label, { color: colors.mutedForeground }]}>{children}</Text>;
 }
 
@@ -358,16 +486,28 @@ const styles = StyleSheet.create({
   },
   segment: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
   },
   segmentBtn: {
-    flex: 1,
-    paddingVertical: 12,
+    flexBasis: "48%",
+    flexGrow: 1,
+    paddingVertical: 11,
     alignItems: "center",
     borderRadius: 10,
     borderWidth: 1,
   },
-  segmentText: { fontFamily: "Inter_700Bold", fontSize: 14, letterSpacing: 0.5 },
+  segmentText: { fontFamily: "Inter_700Bold", fontSize: 13, letterSpacing: 0.3 },
+  uploader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    padding: 14,
+    borderWidth: 1,
+  },
+  uploaderPreview: { width: 56, height: 56, borderRadius: 8 },
+  uploaderTitle: { fontFamily: "Inter_700Bold", fontSize: 14 },
+  uploaderHint: { fontFamily: "Inter_500Medium", fontSize: 12, marginTop: 2, lineHeight: 16 },
   fineprint: {
     fontFamily: "Inter_500Medium",
     fontSize: 11,
