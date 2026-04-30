@@ -9,12 +9,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { PrimaryButton } from "@/components/PrimaryButton";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import {
@@ -25,21 +23,18 @@ import {
 import type { ServerRelease } from "@/lib/types";
 
 /**
- * In-app QC console for the labels operations team. Token-gated:
- * the user enters the `ADMIN_TOKEN` value the server was started with;
- * we authenticate it once and then reuse it for queue/approve/reject calls
- * (the API client reads the token from AppContext via the X-Admin-Token
- * header). We deliberately keep this hidden from regular users by gating
- * the nav row on `isAdmin` in the profile tab.
+ * In-app QC console for the labels operations team. Access is gated on the
+ * signed-in Clerk user's `is_admin` flag (resolved server-side by
+ * `GET /api/releases/admin/me` and surfaced via `useApp().isAdmin`). The
+ * profile tab only renders the entry point for admins, but we still guard
+ * the screen here in case it's reached via a deep link.
  */
 export default function AdminScreen() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { isAdmin, setAdminToken } = useApp();
+  const { isAdmin } = useApp();
 
-  const [tokenInput, setTokenInput] = useState("");
-  const [authBusy, setAuthBusy] = useState(false);
   const [queue, setQueue] = useState<ServerRelease[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -61,20 +56,6 @@ export default function AdminScreen() {
   useEffect(() => {
     if (isAdmin) void loadQueue();
   }, [isAdmin, loadQueue]);
-
-  const handleAuth = async () => {
-    setAuthBusy(true);
-    try {
-      const ok = await setAdminToken(tokenInput.trim());
-      if (!ok) {
-        Alert.alert("Invalid token", "That admin token wasn't recognised by the server.");
-      } else {
-        setTokenInput("");
-      }
-    } finally {
-      setAuthBusy(false);
-    }
-  };
 
   const handleApprove = async (id: string) => {
     setActingId(id);
@@ -106,9 +87,8 @@ export default function AdminScreen() {
       },
       "plain-text",
     );
-    // Android: Alert.prompt is iOS-only. Fallback below for Android dev.
-    // We keep it simple: assume reviewers run iOS in production. If needed,
-    // a dedicated rejection screen can be added later.
+    // Android: Alert.prompt is iOS-only. We assume reviewers run iOS in
+    // production. If needed a dedicated rejection screen can be added later.
   };
 
   if (!isAdmin) {
@@ -121,36 +101,10 @@ export default function AdminScreen() {
             Operations console
           </Text>
           <Text style={[styles.gateBody, { color: colors.mutedForeground }]}>
-            Enter the admin token issued to your label operations team. Tokens
-            are validated against the server's `ADMIN_TOKEN` environment
-            variable.
+            This screen is only available to label operations team members.
+            If you should have access, ask an existing admin to grant your
+            account QC permissions.
           </Text>
-          <TextInput
-            value={tokenInput}
-            onChangeText={setTokenInput}
-            placeholder="Paste admin token"
-            placeholderTextColor={colors.mutedForeground}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.input,
-                borderColor: colors.border,
-                borderRadius: colors.radius,
-                color: colors.foreground,
-              },
-            ]}
-          />
-          <PrimaryButton
-            label="Unlock"
-            icon="unlock"
-            onPress={handleAuth}
-            loading={authBusy}
-            disabled={!tokenInput.trim() || authBusy}
-            style={{ marginTop: 16 }}
-          />
         </ScrollView>
       </View>
     );
@@ -159,12 +113,7 @@ export default function AdminScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ title: "Releases QC", headerShown: false }} />
-      <Header
-        onClose={() => router.back()}
-        onSignOut={async () => {
-          await setAdminToken(null);
-        }}
-      />
+      <Header onClose={() => router.back()} />
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
         refreshControl={
@@ -184,7 +133,7 @@ export default function AdminScreen() {
         <Text style={[styles.gateBody, { color: colors.mutedForeground }]}>
           Releases sitting in `submitted` or `in_qc`. Approving moves the
           release into delivery; rejecting returns it to the artist with your
-          reason.
+          reason. Every approve/reject is logged against your account.
         </Text>
 
         {loading && queue.length === 0 ? (
@@ -288,13 +237,7 @@ export default function AdminScreen() {
   );
 }
 
-function Header({
-  onClose,
-  onSignOut,
-}: {
-  onClose: () => void;
-  onSignOut?: () => Promise<void> | void;
-}) {
+function Header({ onClose }: { onClose: () => void }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   return (
@@ -308,13 +251,7 @@ function Header({
         <Feather name="x" size={22} color={colors.foreground} />
       </Pressable>
       <Text style={[styles.title, { color: colors.foreground }]}>Releases QC</Text>
-      {onSignOut ? (
-        <Pressable onPress={() => void onSignOut()} style={styles.iconBtn} hitSlop={10}>
-          <Feather name="log-out" size={20} color={colors.mutedForeground} />
-        </Pressable>
-      ) : (
-        <View style={styles.iconBtn} />
-      )}
+      <View style={styles.iconBtn} />
     </View>
   );
 }
@@ -334,14 +271,6 @@ const styles = StyleSheet.create({
   scroll: { padding: 20, gap: 16 },
   gateTitle: { fontFamily: "Inter_700Bold", fontSize: 22, marginTop: 8 },
   gateBody: { fontFamily: "Inter_500Medium", fontSize: 13, lineHeight: 19 },
-  input: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 15,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
-    marginTop: 12,
-  },
   empty: {
     flexDirection: "row",
     alignItems: "center",

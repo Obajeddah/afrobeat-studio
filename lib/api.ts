@@ -757,16 +757,14 @@ export async function getReleaseById(id: string): Promise<ServerRelease> {
 }
 
 // ----------------------- Admin --------------------------------------------
-export async function adminAuth(token: string): Promise<boolean> {
-  const res = await apiFetch(`${getApiBaseUrl()}/api/releases/admin/auth`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Admin-Token": token,
-    },
-    body: "{}",
-  });
-  return res.ok;
+// Admin status follows the signed-in Clerk user — see
+// `routes/releases.ts#requireAdmin` on the server. The client simply asks
+// "am I an admin?" and shows/hides the QC entry point accordingly.
+export async function getAdminMe(): Promise<boolean> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/releases/admin/me`);
+  if (!res.ok) return false;
+  const j = (await res.json()) as { isAdmin: boolean };
+  return Boolean(j.isAdmin);
 }
 export async function adminListQueue(): Promise<ServerRelease[]> {
   const res = await apiFetch(`${getApiBaseUrl()}/api/releases/admin/queue`);

@@ -12,12 +12,11 @@ import React, {
 import { generateId, generateIsrc } from "@/lib/format";
 import {
   ArtistProfile,
-  loadAdminToken,
   loadProfile,
   loadReleases,
   loadSubscription,
   loadTracks,
-  saveAdminToken,
+  purgeLegacyAdminToken,
   saveProfile,
   saveReleases,
   saveSubscription,
@@ -36,8 +35,8 @@ import type {
 } from "@/lib/types";
 import { SUB_TIERS } from "@/lib/seed";
 import {
-  adminAuth,
   deleteMyTrack,
+  getAdminMe,
   getEarnings,
   getSocials,
   listBankAccounts,
@@ -56,7 +55,6 @@ interface AppContextValue {
   profile: ArtistProfile;
   socials: SocialLink[];
   bankAccounts: SavedBankAccount[];
-  adminToken: string | null;
   isAdmin: boolean;
 
   addTrack: (t: Omit<Track, "id" | "createdAt" | "plays" | "earningsNgn" | "status">) => Track;
@@ -80,8 +78,6 @@ interface AppContextValue {
   updateProfile: (p: Partial<ArtistProfile>) => void;
   refreshSocials: () => Promise<void>;
   saveSocialsRemote: (socials: SocialLink[]) => Promise<void>;
-
-  setAdminToken: (token: string | null) => Promise<boolean>;
 
   recordWithdrawal: (
     amountNgn: number,
@@ -145,7 +141,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     withdrawnNgn: number;
     totalPlays: number;
   } | null>(null);
-  const [adminToken, setAdminTokenState] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
 
   // Wire Clerk's getToken into the api fetch wrapper so every call carries
@@ -168,19 +163,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // loaded and the user is signed in.
   useEffect(() => {
     (async () => {
-      const [t, r, s, p, at] = await Promise.all([
+      const [t, r, s, p] = await Promise.all([
         loadTracks(),
         loadReleases(),
         loadSubscription(),
         loadProfile(),
-        loadAdminToken(),
       ]);
       setTracks(t);
       setReleases(r);
       setSubscription(s);
       setProfile(p);
       setSocialsState(p.socials ?? []);
-      setAdminTokenState(at);
+      // Best-effort cleanup of any leftover token from the pre-Clerk admin
+      // flow. Fire-and-forget — never block app startup on it.
+      void purgeLegacyAdminToken();
       setReady(true);
     })();
   }, []);
@@ -250,6 +246,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setBankAccounts([]);
     setServerEarnings(null);
     setSocialsState([]);
+    setIsAdmin(false);
     void saveTracks([]);
   }, [isLoaded, userId]);
 
@@ -282,21 +279,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         })(),
       ]);
-      // Re-validate admin token so the QC nav row only shows if still valid.
-      if (adminToken) {
-        try {
-          const ok = await adminAuth(adminToken);
-          setIsAdmin(ok);
-          if (!ok) {
-            setAdminTokenState(null);
-            await saveAdminToken(null);
-          }
-        } catch {
-          setIsAdmin(false);
-        }
+      // Probe admin status from the server. The QC nav row only renders
+      // when the signed-in Clerk user is flagged as admin server-side.
+      const gen = userGenRef.current;
+      try {
+        const ok = await getAdminMe();
+        if (gen !== userGenRef.current) return; // user switched mid-flight
+        setIsAdmin(ok);
+      } catch {
+        if (gen !== userGenRef.current) return;
+        setIsAdmin(false);
       }
     })();
-  }, [isLoaded, isSignedIn, refreshTracks, refreshEarnings, refreshBankAccounts, adminToken]);
+  }, [isLoaded, isSignedIn, refreshTracks, refreshEarnings, refreshBankAccounts]);
 
   const addTrack = useCallback<AppContextValue["addTrack"]>(
     (input) => {
@@ -475,22 +470,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const setAdminToken = useCallback(async (token: string | null): Promise<boolean> => {
-    if (!token) {
-      setAdminTokenState(null);
-      setIsAdmin(false);
-      await saveAdminToken(null);
-      return false;
-    }
-    const ok = await adminAuth(token);
-    if (ok) {
-      setAdminTokenState(token);
-      setIsAdmin(true);
-      await saveAdminToken(token);
-    }
-    return ok;
-  }, []);
-
   const recordWithdrawal = useCallback<AppContextValue["recordWithdrawal"]>(
     (amountNgn, bank) => {
       // Optimistic update; the next refreshEarnings() reconciles with the
@@ -539,7 +518,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     profile,
     socials,
     bankAccounts,
-    adminToken,
     isAdmin,
     addTrack,
     updateTrackStatus,
@@ -554,7 +532,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateProfile,
     refreshSocials,
     saveSocialsRemote,
-    setAdminToken,
     recordWithdrawal,
     totalEarningsNgn,
     availableBalanceNgn,

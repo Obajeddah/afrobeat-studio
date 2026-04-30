@@ -7,9 +7,13 @@ const KEYS = {
   RELEASES: "afrobeat.releases.v1",
   SUBSCRIPTION: "afrobeat.subscription.v1",
   ARTIST_PROFILE: "afrobeat.profile.v1",
-  ADMIN_TOKEN: "afrobeat.admin.token.v1",
   SOCIALS_CACHE: "afrobeat.socials.cache.v1",
 };
+
+// Legacy storage key for the deprecated shared admin token. Removed at boot
+// so we don't keep stale credentials sitting in AsyncStorage on devices that
+// upgraded across this change.
+const LEGACY_ADMIN_TOKEN_KEY = "afrobeat.admin.token.v1";
 
 export interface ArtistProfile {
   stageName: string;
@@ -95,24 +99,19 @@ export async function saveProfile(p: ArtistProfile): Promise<void> {
   await AsyncStorage.setItem(KEYS.ARTIST_PROFILE, JSON.stringify(p));
 }
 
-export async function loadAdminToken(): Promise<string | null> {
+// One-shot cleanup for the deprecated shared admin token. Safe to call on
+// every launch — AsyncStorage.removeItem is a no-op when the key is absent.
+export async function purgeLegacyAdminToken(): Promise<void> {
   try {
-    return (await AsyncStorage.getItem(KEYS.ADMIN_TOKEN)) ?? null;
+    await AsyncStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY);
   } catch {
-    return null;
+    /* best-effort — keep going even if storage is unavailable */
   }
-}
-
-export async function saveAdminToken(token: string | null): Promise<void> {
-  if (token == null) {
-    await AsyncStorage.removeItem(KEYS.ADMIN_TOKEN);
-    return;
-  }
-  await AsyncStorage.setItem(KEYS.ADMIN_TOKEN, token);
 }
 
 export async function clearAll(): Promise<void> {
-  await Promise.all(
-    Object.values(KEYS).map((k) => AsyncStorage.removeItem(k)),
-  );
+  await Promise.all([
+    ...Object.values(KEYS).map((k) => AsyncStorage.removeItem(k)),
+    AsyncStorage.removeItem(LEGACY_ADMIN_TOKEN_KEY),
+  ]);
 }
