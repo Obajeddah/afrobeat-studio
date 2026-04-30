@@ -86,7 +86,7 @@ export default function EarningsScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: "transparent" }]}>
       <ScreenHeader title="Earnings" subtitle="Royalties from your catalog" />
       <ScrollView
         contentContainerStyle={[

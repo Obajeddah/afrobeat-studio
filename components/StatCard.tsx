@@ -5,6 +5,8 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { useColors } from "@/hooks/useColors";
 
+import { GlassCard } from "./GlassCard";
+
 interface StatCardProps {
   label: string;
   value: string;
@@ -23,41 +25,48 @@ export function StatCard({
   const colors = useColors();
 
   if (highlight) {
+    const heroColors = [colors.gradientStart, colors.gradientMid] as const;
     return (
-      <LinearGradient
-        colors={[colors.gradientStart, colors.gradientMid]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.card, { borderRadius: colors.radius }]}
-      >
-        <View style={styles.row}>
-          <Text style={[styles.label, { color: "rgba(255,255,255,0.85)" }]}>
-            {label}
-          </Text>
-          {icon ? <Feather name={icon} size={18} color="white" /> : null}
-        </View>
-        <Text style={[styles.value, { color: "white" }]}>{value}</Text>
-        {trend ? (
-          <Text style={[styles.trend, { color: "rgba(255,255,255,0.85)" }]}>
-            {trend}
-          </Text>
-        ) : null}
-      </LinearGradient>
+      <View style={[styles.cardWrap]}>
+        <LinearGradient
+          colors={heroColors}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.card, { borderRadius: colors.radius }]}
+        >
+          {/* Inner gloss highlight to keep parity with glass surfaces. */}
+          <LinearGradient
+            colors={["rgba(255,255,255,0.32)", "rgba(255,255,255,0)"] as const}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                borderRadius: colors.radius,
+                opacity: 0.5,
+                pointerEvents: "none",
+              },
+            ]}
+          />
+          <View style={styles.row}>
+            <Text style={[styles.label, { color: "rgba(255,255,255,0.85)" }]}>
+              {label}
+            </Text>
+            {icon ? <Feather name={icon} size={18} color="white" /> : null}
+          </View>
+          <Text style={[styles.value, { color: "white" }]}>{value}</Text>
+          {trend ? (
+            <Text style={[styles.trend, { color: "rgba(255,255,255,0.85)" }]}>
+              {trend}
+            </Text>
+          ) : null}
+        </LinearGradient>
+      </View>
     );
   }
 
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: colors.card,
-          borderRadius: colors.radius,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-      ]}
-    >
+    <GlassCard style={styles.cardWrap} padding={16}>
       <View style={styles.row}>
         <Text style={[styles.label, { color: colors.mutedForeground }]}>
           {label}
@@ -70,16 +79,20 @@ export function StatCard({
       {trend ? (
         <Text style={[styles.trend, { color: colors.success }]}>{trend}</Text>
       ) : null}
-    </View>
+    </GlassCard>
   );
 }
 
 const styles = StyleSheet.create({
+  cardWrap: {
+    flex: 1,
+  },
   card: {
     padding: 16,
     flex: 1,
     minHeight: 100,
     justifyContent: "space-between",
+    overflow: "hidden",
   },
   row: {
     flexDirection: "row",

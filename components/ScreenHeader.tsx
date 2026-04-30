@@ -33,7 +33,8 @@ export function ScreenHeader({
         styles.wrap,
         {
           paddingTop: topPad + 8,
-          backgroundColor: colors.background,
+          // Transparent so the AuroraBackground shows through.
+          backgroundColor: "transparent",
         },
       ]}
     >
@@ -42,7 +43,14 @@ export function ScreenHeader({
           <Pressable
             onPress={() => router.back()}
             hitSlop={12}
-            style={[styles.iconBtn, { backgroundColor: colors.card }]}
+            style={[
+              styles.iconBtn,
+              {
+                backgroundColor: colors.glassFill,
+                borderWidth: 1,
+                borderColor: colors.glassBorder,
+              },
+            ]}
           >
             <Feather name="chevron-left" size={22} color={colors.foreground} />
           </Pressable>

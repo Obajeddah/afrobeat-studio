@@ -11,6 +11,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AuroraBackground } from "@/components/AuroraBackground";
+
 // Public marketing-style landing for first-time visitors. Sets the brand
 // tone (deep purple / pink gradient, the same palette the rest of the app
 // uses) and routes to either sign-in or sign-up. Deliberately content-light
@@ -20,12 +22,7 @@ export default function Landing() {
 
   return (
     <View style={styles.root}>
-      <LinearGradient
-        colors={["#0a0014", "#1a0429", "#0a0014"]}
-        style={StyleSheet.absoluteFill}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      />
+      <AuroraBackground />
       <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
         <ScrollView
           contentContainerStyle={styles.scroll}

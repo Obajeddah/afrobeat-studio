@@ -37,7 +37,7 @@ export default function HomeScreen() {
   const tracksLeft = Math.max(0, tier.tracksPerMonth - subscription.monthlyTracksUsed);
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: "transparent" }]}>
       <ScreenHeader
         title={`Welcome, ${profile.stageName.split(" ")[0] ?? "Artist"}`}
         subtitle="Build the sound. Own the future."
@@ -52,11 +52,33 @@ export default function HomeScreen() {
         {/* Hero create card */}
         <Pressable onPress={() => router.push("/create")}>
           <LinearGradient
-            colors={[colors.gradientStart, colors.gradientMid, colors.gradientEnd]}
+            colors={
+              [
+                colors.gradientStart,
+                colors.gradientMid,
+                colors.gradientEnd,
+              ] as const
+            }
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={[styles.hero, { borderRadius: colors.radius * 1.25 }]}
           >
+            {/* Inner glass-style gloss for depth on the hero. */}
+            <LinearGradient
+              colors={
+                ["rgba(255,255,255,0.28)", "rgba(255,255,255,0)"] as const
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  borderRadius: colors.radius * 1.25,
+                  opacity: 0.7,
+                  pointerEvents: "none",
+                },
+              ]}
+            />
             <View style={styles.heroBadge}>
               <Feather name="zap" size={11} color={colors.accent} />
               <Text style={[styles.heroBadgeText, { color: colors.accent }]}>
@@ -118,9 +140,9 @@ export default function HomeScreen() {
                 style={[
                   styles.promptCard,
                   {
-                    backgroundColor: colors.card,
+                    backgroundColor: colors.glassFill,
                     borderRadius: colors.radius,
-                    borderColor: colors.border,
+                    borderColor: colors.glassBorder,
                   },
                 ]}
               >
@@ -198,9 +220,9 @@ export default function HomeScreen() {
                 style={[
                   styles.artistCard,
                   {
-                    backgroundColor: colors.card,
+                    backgroundColor: colors.glassFill,
                     borderRadius: colors.radius,
-                    borderColor: colors.border,
+                    borderColor: colors.glassBorder,
                   },
                 ]}
               >
@@ -280,9 +302,9 @@ function StatPill({
       style={[
         styles.statPill,
         {
-          backgroundColor: colors.card,
+          backgroundColor: colors.glassFill,
           borderRadius: colors.radius,
-          borderColor: colors.border,
+          borderColor: colors.glassBorder,
         },
       ]}
     >

@@ -32,13 +32,17 @@ export function Pill({
       : colors.primary
     : variant === "ghost"
       ? "transparent"
-      : colors.cardElevated;
+      : colors.glassFill;
   const fg = selected
     ? variant === "accent"
       ? colors.accentForeground
       : colors.primaryForeground
     : colors.foreground;
-  const borderColor = selected ? "transparent" : colors.border;
+  const borderColor = selected
+    ? "transparent"
+    : variant === "ghost"
+      ? colors.glassBorder
+      : colors.glassBorderStrong;
 
   const Container = onPress ? Pressable : View;
 

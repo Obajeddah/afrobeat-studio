@@ -44,7 +44,7 @@ export default function ReleasesScreen() {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: "transparent" }]}>
       <ScreenHeader
         title="Releases"
         subtitle="Distribute to Spotify, Apple Music, Boomplay, Audiomack & more"

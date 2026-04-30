@@ -24,8 +24,12 @@ export function EmptyState({
         style={[
           styles.iconWrap,
           {
-            backgroundColor: colors.card,
-            borderColor: colors.border,
+            backgroundColor: colors.glassFill,
+            borderColor: colors.glassBorder,
+            shadowColor: colors.primary,
+            shadowOffset: { width: 0, height: 8 },
+            shadowOpacity: 0.35,
+            shadowRadius: 18,
           },
         ]}
       >

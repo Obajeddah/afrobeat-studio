@@ -65,7 +65,7 @@ export default function StudioScreen() {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: "transparent" }]}>
       <ScreenHeader
         title="Studio"
         subtitle="Where ideas turn into songs"
