@@ -375,6 +375,14 @@ export default function ProfileScreen() {
               badge="Mogul"
               onPress={onSyncMarketplace}
             />
+            <Divider />
+            <ListRow
+              icon="trending-up"
+              label="PR Manager — Mogul Dashboard"
+              caption="AI promo, visualizers, ad boosts & Honest Ledger"
+              badge="Mogul"
+              onPress={() => router.push("/mogul")}
+            />
           </View>
         </View>
 

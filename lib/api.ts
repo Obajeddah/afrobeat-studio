@@ -917,3 +917,150 @@ export async function setDefaultBankAccount(id: string): Promise<void> {
     throw new Error(message);
   }
 }
+
+// ----------------------- PR Manager (Mogul only) ---------------------------
+
+export interface PrCreditsResponse {
+  usageCredits: number;
+  adCredits: number;
+}
+
+export interface PrCampaignItem {
+  id: string;
+  trackId: string;
+  step: "analysis" | "visualizer" | "ad_boost";
+  status: "pending" | "running" | "done" | "failed" | "refunded";
+  retryCount: number;
+  sonicDna: {
+    vibeProfile: string;
+    audienceClusters: string[];
+    contentSchedule: Array<{
+      day: number;
+      tweet: string;
+      reelIdea: string;
+      tiktokScript: string;
+    }>;
+  } | null;
+  visualizerUrl: string | null;
+  adPlatform: string | null;
+  adSpendUsd: number | null;
+  creditsDeducted: number;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export interface PrDashboardResponse {
+  usageCredits: number;
+  adCredits: number;
+  campaignReach: number;
+  campaigns: PrCampaignItem[];
+}
+
+export async function getPrCredits(): Promise<PrCreditsResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/pr/credits`);
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not load PR credits");
+    throw new Error(message);
+  }
+  return (await res.json()) as PrCreditsResponse;
+}
+
+export async function getPrDashboard(): Promise<PrDashboardResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/pr/dashboard`);
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not load PR dashboard");
+    throw new Error(message);
+  }
+  return (await res.json()) as PrDashboardResponse;
+}
+
+export interface PrAnalyzeResponse {
+  campaignId: string;
+  sonicDna: PrCampaignItem["sonicDna"];
+  creditsDeducted: number;
+  usageCreditsRemaining: number;
+  refunded?: number;
+}
+
+export async function runPrAnalysis(input: {
+  trackId: string;
+  genre: string;
+  mood: string;
+  bpm: number;
+}): Promise<PrAnalyzeResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/pr/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "PR Brain analysis failed");
+    throw new Error(message);
+  }
+  return (await res.json()) as PrAnalyzeResponse;
+}
+
+export interface PrVisualizerResponse {
+  campaignId: string;
+  visualizerUrl: string;
+  hookText: string | null;
+  captionsEnabled: boolean;
+  creditsDeducted: number;
+  adCreditsRemaining: number;
+  refunded?: number;
+}
+
+export async function renderVisualizer(input: {
+  trackId: string;
+  bpm: number;
+  vibeProfile: string;
+  hookText?: string;
+  captionsEnabled?: boolean;
+}): Promise<PrVisualizerResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/pr/visualizer`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Visualizer render failed");
+    throw new Error(message);
+  }
+  return (await res.json()) as PrVisualizerResponse;
+}
+
+export interface PrAdBoostResponse {
+  campaignId: string;
+  platform: string;
+  spendUsd: number;
+  creditsDeducted: number;
+  adCreditsRemaining: number;
+  estimatedReach: number;
+  message: string;
+  refunded?: number;
+  rejectionReason?: string;
+  retriesAttempted?: number;
+}
+
+export async function launchAdBoost(input: {
+  trackId: string;
+  platform: "tiktok" | "google";
+  spendUsd: number;
+  campaignId?: string;
+}): Promise<PrAdBoostResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/pr/ad-boost`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const json = (await res.json()) as PrAdBoostResponse & { message?: string; error?: string };
+  if (res.status === 422 && json.error === "ad_flagged") {
+    const err = new Error(json.message ?? "Ad flagged");
+    (err as Error & { refunded?: number; retriesAttempted?: number }).refunded = json.refunded;
+    throw err;
+  }
+  if (!res.ok) {
+    throw new Error(json.message ?? `Ad boost failed (${res.status})`);
+  }
+  return json;
+}

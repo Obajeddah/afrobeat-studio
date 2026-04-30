@@ -1,0 +1,1004 @@
+import { Feather } from "@expo/vector-icons";
+import { Stack, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { PrimaryButton } from "@/components/PrimaryButton";
+import { useApp, useTierLimits } from "@/context/AppContext";
+import { useColors } from "@/hooks/useColors";
+import {
+  getPrDashboard,
+  runPrAnalysis,
+  renderVisualizer,
+  launchAdBoost,
+  PrDashboardResponse,
+  PrCampaignItem,
+} from "@/lib/api";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+function fmt(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(n);
+}
+
+function creditCost(spendUsd: number): number {
+  return Math.ceil(spendUsd * 10 * 1.15);
+}
+
+const AD_PLATFORMS = [
+  { key: "tiktok" as const, label: "TikTok Ads", icon: "music" as const },
+  { key: "google" as const, label: "YouTube Shorts", icon: "youtube" as const },
+];
+
+// ---------------------------------------------------------------------------
+// Sub-components
+// ---------------------------------------------------------------------------
+function StatCard({
+  label,
+  value,
+  icon,
+  colors,
+  accent,
+}: {
+  label: string;
+  value: string;
+  icon: keyof typeof Feather.glyphMap;
+  colors: ReturnType<typeof useColors>;
+  accent?: string;
+}) {
+  return (
+    <View
+      style={[
+        styles.statCard,
+        { backgroundColor: colors.card, borderColor: colors.border },
+      ]}
+    >
+      <View
+        style={[
+          styles.statIcon,
+          { backgroundColor: (accent ?? colors.primary) + "22" },
+        ]}
+      >
+        <Feather name={icon} size={18} color={accent ?? colors.primary} />
+      </View>
+      <Text style={[styles.statValue, { color: colors.foreground }]}>{value}</Text>
+      <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>{label}</Text>
+    </View>
+  );
+}
+
+function CampaignRow({
+  item,
+  colors,
+}: {
+  item: PrCampaignItem;
+  colors: ReturnType<typeof useColors>;
+}) {
+  const statusColor =
+    item.status === "done"
+      ? "#22c55e"
+      : item.status === "refunded"
+        ? "#f59e0b"
+        : item.status === "failed"
+          ? "#ef4444"
+          : colors.mutedForeground;
+
+  const stepLabel =
+    item.step === "analysis"
+      ? "PR Brain"
+      : item.step === "visualizer"
+        ? "Visualizer"
+        : "Ad Boost";
+
+  return (
+    <View
+      style={[
+        styles.campaignRow,
+        { backgroundColor: colors.card, borderColor: colors.border },
+      ]}
+    >
+      <View style={styles.campaignLeft}>
+        <Text style={[styles.campaignStep, { color: colors.foreground }]}>
+          {stepLabel}
+        </Text>
+        {item.sonicDna?.vibeProfile ? (
+          <Text
+            style={[styles.campaignMeta, { color: colors.mutedForeground }]}
+            numberOfLines={1}
+          >
+            {item.sonicDna.vibeProfile}
+          </Text>
+        ) : item.adPlatform ? (
+          <Text
+            style={[styles.campaignMeta, { color: colors.mutedForeground }]}
+          >
+            {item.adPlatform === "tiktok" ? "TikTok" : "YouTube Shorts"} ·{" "}
+            {item.adSpendUsd != null ? `$${item.adSpendUsd.toFixed(0)}` : ""}
+          </Text>
+        ) : null}
+        {item.errorMessage && item.status === "refunded" ? (
+          <Text
+            style={[styles.campaignError, { color: "#f59e0b" }]}
+            numberOfLines={1}
+          >
+            Refunded — {item.errorMessage.slice(0, 60)}
+          </Text>
+        ) : null}
+      </View>
+      <View style={styles.campaignRight}>
+        <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+        <Text style={[styles.statusText, { color: statusColor }]}>
+          {item.status.charAt(0).toUpperCase() + item.status.slice(1)}
+        </Text>
+        <Text
+          style={[styles.campaignCredits, { color: colors.mutedForeground }]}
+        >
+          {item.creditsDeducted} cr
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main screen
+// ---------------------------------------------------------------------------
+export default function MogulScreen() {
+  const colors = useColors();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { tracks, profile } = useApp();
+  const tier = useTierLimits();
+
+  const isMogul = tier.tier === "Mogul";
+
+  const [dashboard, setDashboard] = useState<PrDashboardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Panel state
+  const [activePanel, setActivePanel] = useState<
+    "none" | "analyze" | "visualizer" | "adboost"
+  >("none");
+
+  // Analyze form
+  const [selectedTrackId, setSelectedTrackId] = useState<string>("");
+  const [analyzing, setAnalyzing] = useState(false);
+
+  // Visualizer form
+  const [hookText, setHookText] = useState("");
+  const [rendering, setRendering] = useState(false);
+
+  // Ad Boost form
+  const [adPlatform, setAdPlatform] = useState<"tiktok" | "google">("tiktok");
+  const [spendUsd, setSpendUsd] = useState("10");
+  const [boosting, setBoosting] = useState(false);
+
+  const load = useCallback(async (isRefresh = false) => {
+    if (!isRefresh) setLoading(true);
+    try {
+      const data = await getPrDashboard();
+      setDashboard(data);
+    } catch {
+      /* ignore on pull-to-refresh */
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isMogul) load();
+    else setLoading(false);
+  }, [isMogul, load]);
+
+  // ---- Handlers ----
+
+  const handleAnalyze = async () => {
+    const track = tracks.find((t) => t.id === selectedTrackId) ?? tracks[0];
+    if (!track) {
+      Alert.alert("No tracks", "Generate a track first in the Studio.");
+      return;
+    }
+    setAnalyzing(true);
+    try {
+      const result = await runPrAnalysis({
+        trackId: track.id,
+        genre: track.genre,
+        mood: track.mood,
+        bpm: track.bpm,
+      });
+      Alert.alert(
+        "Sonic DNA complete!",
+        `Vibe: ${result.sonicDna?.vibeProfile ?? "Unknown"}\n\n${result.creditsDeducted} usage credits deducted.`,
+      );
+      await load();
+      setActivePanel("none");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Analysis failed";
+      const wasRefunded = msg.toLowerCase().includes("refund");
+      Alert.alert(
+        wasRefunded ? "Analysis failed — credits refunded" : "Analysis failed",
+        msg,
+      );
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleVisualizer = async () => {
+    const track = tracks.find((t) => t.id === selectedTrackId) ?? tracks[0];
+    if (!track) {
+      Alert.alert("No tracks", "Generate a track first in the Studio.");
+      return;
+    }
+    const dna = dashboard?.campaigns.find(
+      (c) => c.step === "analysis" && c.status === "done" && c.trackId === track.id,
+    );
+    setRendering(true);
+    try {
+      const result = await renderVisualizer({
+        trackId: track.id,
+        bpm: track.bpm,
+        vibeProfile: dna?.sonicDna?.vibeProfile ?? "Afrobeats Energy",
+        hookText: hookText.trim() || undefined,
+        captionsEnabled: true,
+      });
+      Alert.alert(
+        "Visualizer ready!",
+        `Your 15-second clip has been rendered.\n\n${result.creditsDeducted} ad credits deducted.`,
+      );
+      await load();
+      setActivePanel("none");
+      setHookText("");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Render failed";
+      const wasRefunded = msg.toLowerCase().includes("refund");
+      Alert.alert(
+        wasRefunded ? "Render failed — credits refunded" : "Render failed",
+        msg,
+      );
+    } finally {
+      setRendering(false);
+    }
+  };
+
+  const handleAdBoost = async () => {
+    const track = tracks.find((t) => t.id === selectedTrackId) ?? tracks[0];
+    if (!track) {
+      Alert.alert("No tracks", "Generate a track first in the Studio.");
+      return;
+    }
+    const spend = parseFloat(spendUsd);
+    if (isNaN(spend) || spend <= 0) {
+      Alert.alert("Invalid spend", "Enter a valid USD spend amount.");
+      return;
+    }
+    const cost = creditCost(spend);
+    Alert.alert(
+      "Confirm Ad Boost",
+      `Platform: ${adPlatform === "tiktok" ? "TikTok" : "YouTube Shorts"}\nSpend: $${spend.toFixed(2)}\nCost: ${cost} ad credits\n\nIf flagged after retries, credits are auto-refunded.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Launch",
+          onPress: async () => {
+            setBoosting(true);
+            try {
+              const result = await launchAdBoost({
+                trackId: track.id,
+                platform: adPlatform,
+                spendUsd: spend,
+              });
+              Alert.alert(
+                "Ad Live!",
+                `${result.message}\n\nEstimated reach: ${fmt(result.estimatedReach)} people.\n${result.creditsDeducted} ad credits deducted.`,
+              );
+              await load();
+              setActivePanel("none");
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : "Boost failed";
+              const r = (err as Error & { refunded?: number }).refunded;
+              Alert.alert(
+                "Ad Flagged — Credits Refunded",
+                `${msg}${r ? `\n\n${r} credits returned to your account.` : ""}`,
+              );
+            } finally {
+              setBoosting(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  // ---- Gate ----
+  if (!isMogul) {
+    return (
+      <View
+        style={[
+          styles.gateContainer,
+          { backgroundColor: colors.background, paddingTop: insets.top + 16 },
+        ]}
+      >
+        <Stack.Screen options={{ title: "Mogul Dashboard", headerShown: true }} />
+        <Feather name="lock" size={48} color={colors.mutedForeground} />
+        <Text style={[styles.gateTitle, { color: colors.foreground }]}>
+          Mogul Plan Required
+        </Text>
+        <Text style={[styles.gateSub, { color: colors.mutedForeground }]}>
+          The PR Manager and Mogul Dashboard are exclusive to the $79/month
+          Mogul plan.
+        </Text>
+        <PrimaryButton
+          label="Upgrade to Mogul"
+          onPress={() => router.push("/subscription")}
+        />
+      </View>
+    );
+  }
+
+  if (loading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <Stack.Screen options={{ title: "Mogul Dashboard", headerShown: true }} />
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+
+  const usageCredits = dashboard?.usageCredits ?? 0;
+  const adCredits = dashboard?.adCredits ?? 0;
+  const campaignReach = dashboard?.campaignReach ?? 0;
+  const campaigns = dashboard?.campaigns ?? [];
+  const trackOptions = tracks.slice(0, 10);
+
+  const activeTrack =
+    tracks.find((t) => t.id === selectedTrackId) ?? tracks[0] ?? null;
+
+  return (
+    <ScrollView
+      style={[styles.root, { backgroundColor: colors.background }]}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            load(true);
+          }}
+          tintColor={colors.primary}
+        />
+      }
+    >
+      <Stack.Screen options={{ title: "Mogul Dashboard", headerShown: true }} />
+
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <Text style={[styles.heroTitle, { color: colors.foreground }]}>
+          PR Manager
+        </Text>
+        <Text style={[styles.heroSub, { color: colors.mutedForeground }]}>
+          AI-powered promotion · Honest Ledger · Auto-refund on flag
+        </Text>
+      </View>
+
+      {/* Stats row */}
+      <View style={styles.statsRow}>
+        <StatCard
+          label="Usage Credits"
+          value={fmt(usageCredits)}
+          icon="zap"
+          colors={colors}
+          accent="#a855f7"
+        />
+        <StatCard
+          label="Ad Credits"
+          value={fmt(adCredits)}
+          icon="dollar-sign"
+          colors={colors}
+          accent="#22c55e"
+        />
+        <StatCard
+          label="Campaign Reach"
+          value={fmt(campaignReach)}
+          icon="users"
+          colors={colors}
+          accent="#f59e0b"
+        />
+      </View>
+
+      {/* Track picker */}
+      {trackOptions.length > 0 && (
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+            Select Track
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8 }}
+          >
+            {trackOptions.map((t) => {
+              const active = (selectedTrackId || tracks[0]?.id) === t.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  onPress={() => setSelectedTrackId(t.id)}
+                  style={[
+                    styles.trackChip,
+                    {
+                      backgroundColor: active
+                        ? colors.primary
+                        : colors.card,
+                      borderColor: active ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.trackChipText,
+                      { color: active ? "#fff" : colors.foreground },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {t.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Action buttons */}
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+          One-Click Actions
+        </Text>
+        <View style={styles.actionRow}>
+          <Pressable
+            style={[
+              styles.actionBtn,
+              {
+                backgroundColor:
+                  activePanel === "analyze" ? "#a855f7" : colors.card,
+                borderColor:
+                  activePanel === "analyze" ? "#a855f7" : colors.border,
+              },
+            ]}
+            onPress={() =>
+              setActivePanel(activePanel === "analyze" ? "none" : "analyze")
+            }
+          >
+            <Feather
+              name="cpu"
+              size={20}
+              color={activePanel === "analyze" ? "#fff" : colors.primary}
+            />
+            <Text
+              style={[
+                styles.actionLabel,
+                {
+                  color: activePanel === "analyze" ? "#fff" : colors.foreground,
+                },
+              ]}
+            >
+              PR Brain
+            </Text>
+            <Text
+              style={[
+                styles.actionCost,
+                {
+                  color:
+                    activePanel === "analyze" ? "#ffffff88" : colors.mutedForeground,
+                },
+              ]}
+            >
+              10 usage cr
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={[
+              styles.actionBtn,
+              {
+                backgroundColor:
+                  activePanel === "visualizer" ? "#06b6d4" : colors.card,
+                borderColor:
+                  activePanel === "visualizer" ? "#06b6d4" : colors.border,
+              },
+            ]}
+            onPress={() =>
+              setActivePanel(
+                activePanel === "visualizer" ? "none" : "visualizer",
+              )
+            }
+          >
+            <Feather
+              name="video"
+              size={20}
+              color={activePanel === "visualizer" ? "#fff" : colors.primary}
+            />
+            <Text
+              style={[
+                styles.actionLabel,
+                {
+                  color:
+                    activePanel === "visualizer" ? "#fff" : colors.foreground,
+                },
+              ]}
+            >
+              Visualizer
+            </Text>
+            <Text
+              style={[
+                styles.actionCost,
+                {
+                  color:
+                    activePanel === "visualizer"
+                      ? "#ffffff88"
+                      : colors.mutedForeground,
+                },
+              ]}
+            >
+              50 ad cr
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={[
+              styles.actionBtn,
+              {
+                backgroundColor:
+                  activePanel === "adboost" ? "#22c55e" : colors.card,
+                borderColor:
+                  activePanel === "adboost" ? "#22c55e" : colors.border,
+              },
+            ]}
+            onPress={() =>
+              setActivePanel(activePanel === "adboost" ? "none" : "adboost")
+            }
+          >
+            <Feather
+              name="trending-up"
+              size={20}
+              color={activePanel === "adboost" ? "#fff" : colors.primary}
+            />
+            <Text
+              style={[
+                styles.actionLabel,
+                {
+                  color:
+                    activePanel === "adboost" ? "#fff" : colors.foreground,
+                },
+              ]}
+            >
+              Ad Boost
+            </Text>
+            <Text
+              style={[
+                styles.actionCost,
+                {
+                  color:
+                    activePanel === "adboost"
+                      ? "#ffffff88"
+                      : colors.mutedForeground,
+                },
+              ]}
+            >
+              250+ ad cr
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* PR Brain panel */}
+      {activePanel === "analyze" && (
+        <View
+          style={[
+            styles.panel,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.panelTitle, { color: colors.foreground }]}>
+            PR Brain — Sonic DNA Scan
+          </Text>
+          <Text style={[styles.panelDesc, { color: colors.mutedForeground }]}>
+            AI analyses your track and returns a Vibe Profile, Audience
+            Clusters, and a 7-day content schedule across X, Reels, and TikTok.
+            Costs 10 usage credits.
+          </Text>
+          {activeTrack && (
+            <Text style={[styles.panelTrack, { color: colors.primary }]}>
+              Track: {activeTrack.title} · {activeTrack.bpm} BPM
+            </Text>
+          )}
+          <View style={{ marginTop: 12 }}>
+            <PrimaryButton
+              label={analyzing ? "Scanning…" : "Run Sonic DNA Scan (10 cr)"}
+              onPress={handleAnalyze}
+              disabled={analyzing}
+            />
+          </View>
+        </View>
+      )}
+
+      {/* Visualizer panel */}
+      {activePanel === "visualizer" && (
+        <View
+          style={[
+            styles.panel,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.panelTitle, { color: colors.foreground }]}>
+            Creative Studio — 15-Second Visualizer
+          </Text>
+          <Text style={[styles.panelDesc, { color: colors.mutedForeground }]}>
+            Generates a BPM-synced video clip with pattern-interrupt hook text
+            and auto-captions. Costs 50 ad credits. Credits auto-refunded if
+            the render fails.
+          </Text>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                color: colors.foreground,
+                borderColor: colors.border,
+                backgroundColor: colors.background,
+              },
+            ]}
+            placeholder="Hook text (e.g. This one slaps 🔥)"
+            placeholderTextColor={colors.mutedForeground}
+            value={hookText}
+            onChangeText={setHookText}
+            maxLength={80}
+          />
+          <View style={{ marginTop: 12 }}>
+            <PrimaryButton
+              label={rendering ? "Rendering…" : "Render Visualizer (50 cr)"}
+              onPress={handleVisualizer}
+              disabled={rendering}
+            />
+          </View>
+        </View>
+      )}
+
+      {/* Ad Boost panel */}
+      {activePanel === "adboost" && (
+        <View
+          style={[
+            styles.panel,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.panelTitle, { color: colors.foreground }]}>
+            Ad Manager — Boost on Social
+          </Text>
+          <Text style={[styles.panelDesc, { color: colors.mutedForeground }]}>
+            10:1 credit-to-dollar ratio + 15% service fee. Minimum 250 ad
+            credits to launch. If the platform flags your ad after 3 automatic
+            retries, every credit is refunded instantly — that's the Honest
+            Ledger guarantee.
+          </Text>
+
+          {/* Platform selector */}
+          <View style={styles.platformRow}>
+            {AD_PLATFORMS.map((p) => (
+              <Pressable
+                key={p.key}
+                onPress={() => setAdPlatform(p.key)}
+                style={[
+                  styles.platformBtn,
+                  {
+                    backgroundColor:
+                      adPlatform === p.key ? colors.primary : colors.background,
+                    borderColor:
+                      adPlatform === p.key ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Feather
+                  name={p.icon}
+                  size={16}
+                  color={adPlatform === p.key ? "#fff" : colors.foreground}
+                />
+                <Text
+                  style={[
+                    styles.platformLabel,
+                    {
+                      color:
+                        adPlatform === p.key ? "#fff" : colors.foreground,
+                    },
+                  ]}
+                >
+                  {p.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {/* Spend input */}
+          <View style={styles.spendRow}>
+            <Text style={[styles.spendPrefix, { color: colors.foreground }]}>
+              $
+            </Text>
+            <TextInput
+              style={[
+                styles.spendInput,
+                {
+                  color: colors.foreground,
+                  borderColor: colors.border,
+                  backgroundColor: colors.background,
+                },
+              ]}
+              keyboardType="decimal-pad"
+              value={spendUsd}
+              onChangeText={setSpendUsd}
+              placeholder="10"
+              placeholderTextColor={colors.mutedForeground}
+            />
+            <Text
+              style={[styles.spendCalc, { color: colors.mutedForeground }]}
+            >
+              = {creditCost(parseFloat(spendUsd) || 0)} ad credits
+            </Text>
+          </View>
+
+          {adCredits < 250 && (
+            <View
+              style={[
+                styles.warningBanner,
+                { backgroundColor: "#f59e0b22", borderColor: "#f59e0b" },
+              ]}
+            >
+              <Feather name="alert-triangle" size={14} color="#f59e0b" />
+              <Text style={[styles.warningText, { color: "#f59e0b" }]}>
+                You need at least 250 ad credits to launch a boost. You have{" "}
+                {adCredits}.
+              </Text>
+            </View>
+          )}
+
+          <View style={{ marginTop: 12 }}>
+            <PrimaryButton
+              label={boosting ? "Launching…" : "Launch Ad Boost"}
+              onPress={handleAdBoost}
+              disabled={boosting || adCredits < 250}
+            />
+          </View>
+        </View>
+      )}
+
+      {/* Campaign history */}
+      <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+          Campaign History
+        </Text>
+        {campaigns.length === 0 ? (
+          <Text style={[styles.empty, { color: colors.mutedForeground }]}>
+            No campaigns yet. Run your first PR Brain scan above.
+          </Text>
+        ) : (
+          campaigns.map((c) => (
+            <CampaignRow key={c.id} item={c} colors={colors} />
+          ))
+        )}
+      </View>
+
+      {/* Honest Ledger explainer */}
+      <View
+        style={[
+          styles.ledgerBanner,
+          { backgroundColor: "#22c55e18", borderColor: "#22c55e55" },
+        ]}
+      >
+        <Feather name="shield" size={16} color="#22c55e" />
+        <Text style={[styles.ledgerText, { color: colors.foreground }]}>
+          <Text style={{ fontWeight: "700" }}>Honest Ledger</Text> — Every
+          credit transaction is recorded. If an ad is flagged by TikTok or
+          Google after 3 automatic retries, your full spend is refunded
+          instantly. No support ticket required.
+        </Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Styles
+// ---------------------------------------------------------------------------
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  header: { paddingHorizontal: 20, paddingBottom: 12 },
+  heroTitle: { fontSize: 28, fontFamily: "Inter_700Bold", marginBottom: 4 },
+  heroSub: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+
+  statsRow: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 16,
+    marginBottom: 8,
+  },
+  statCard: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+    alignItems: "center",
+    gap: 4,
+  },
+  statIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  statValue: { fontSize: 20, fontFamily: "Inter_700Bold" },
+  statLabel: { fontSize: 10, fontFamily: "Inter_400Regular", textAlign: "center" },
+
+  section: { paddingHorizontal: 16, paddingTop: 16 },
+  sectionTitle: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+    marginBottom: 10,
+  },
+  empty: { fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 4 },
+
+  trackChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  trackChipText: { fontSize: 13, fontFamily: "Inter_500Medium", maxWidth: 120 },
+
+  actionRow: { flexDirection: "row", gap: 10 },
+  actionBtn: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+    alignItems: "center",
+    gap: 4,
+  },
+  actionLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", textAlign: "center" },
+  actionCost: { fontSize: 10, fontFamily: "Inter_400Regular", textAlign: "center" },
+
+  panel: {
+    marginHorizontal: 16,
+    marginTop: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+  },
+  panelTitle: { fontSize: 16, fontFamily: "Inter_700Bold", marginBottom: 6 },
+  panelDesc: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 19,
+    marginBottom: 8,
+  },
+  panelTrack: { fontSize: 13, fontFamily: "Inter_500Medium", marginBottom: 4 },
+
+  input: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+  },
+
+  platformRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
+  platformBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  platformLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+
+  spendRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  spendPrefix: { fontSize: 20, fontFamily: "Inter_700Bold" },
+  spendInput: {
+    width: 80,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    textAlign: "center",
+  },
+  spendCalc: { fontSize: 13, fontFamily: "Inter_400Regular", flex: 1 },
+
+  warningBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 4,
+  },
+  warningText: { fontSize: 12, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 17 },
+
+  campaignRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 8,
+  },
+  campaignLeft: { flex: 1, marginRight: 8 },
+  campaignStep: { fontSize: 14, fontFamily: "Inter_600SemiBold", marginBottom: 2 },
+  campaignMeta: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  campaignError: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
+  campaignRight: { alignItems: "flex-end", gap: 2 },
+  statusDot: { width: 8, height: 8, borderRadius: 4, marginBottom: 2 },
+  statusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  campaignCredits: { fontSize: 11, fontFamily: "Inter_400Regular" },
+
+  ledgerBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    margin: 16,
+    marginTop: 20,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  ledgerText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 18,
+    flex: 1,
+  },
+
+  gateContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    gap: 12,
+  },
+  gateTitle: { fontSize: 22, fontFamily: "Inter_700Bold", textAlign: "center" },
+  gateSub: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+});
