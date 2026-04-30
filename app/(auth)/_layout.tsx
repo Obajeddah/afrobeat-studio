@@ -7,7 +7,7 @@ import React from "react";
 export default function AuthLayout() {
   const { isLoaded, isSignedIn } = useAuth();
   if (!isLoaded) return null;
-  if (isSignedIn) return <Redirect href="/(tabs)" />;
+  if (isSignedIn) return <Redirect href="/" />;
   return (
     <Stack
       screenOptions={{

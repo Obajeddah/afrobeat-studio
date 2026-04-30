@@ -99,7 +99,7 @@ export default function ProfileScreen() {
     }
   };
 
-  const onAnalytics = () => router.push("/(tabs)/earnings");
+  const onAnalytics = () => router.push("/earnings");
   const onSyncMarketplace = () => router.push("/sync");
   const onContactSupport = () => router.push("/support");
   const onTerms = () => router.push("/terms");

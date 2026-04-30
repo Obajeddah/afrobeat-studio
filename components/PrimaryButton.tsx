@@ -47,10 +47,13 @@ export function PrimaryButton({
     onPress();
   };
 
+  // LinearGradient requires a readonly tuple of at least 2 ColorValues, not
+  // a plain string[]. Build each branch as a `const`-asserted tuple so the
+  // ternary's inferred type satisfies the prop signature.
   const gradientColors =
     variant === "gold"
-      ? [colors.goldGradientStart, colors.goldGradientEnd]
-      : [colors.gradientStart, colors.gradientMid];
+      ? ([colors.goldGradientStart, colors.goldGradientEnd] as const)
+      : ([colors.gradientStart, colors.gradientMid] as const);
 
   if (variant === "ghost") {
     return (

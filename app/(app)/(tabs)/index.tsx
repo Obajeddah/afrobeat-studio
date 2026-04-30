@@ -179,7 +179,7 @@ export default function HomeScreen() {
             title="Your studio"
             caption="Recent tracks and drafts"
             actionLabel="See all"
-            onAction={() => router.push("/(tabs)/releases")}
+            onAction={() => router.push("/releases")}
           />
           {recentTracks.length === 0 ? (
             <EmptyState
