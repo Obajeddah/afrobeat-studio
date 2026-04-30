@@ -148,6 +148,14 @@ export default function SignInScreen() {
                 )}
               </Pressable>
 
+              <View style={styles.forgotRow}>
+                <Link href="/(auth)/forgot-password" asChild>
+                  <Pressable hitSlop={10}>
+                    <Text style={styles.forgotLink}>Forgot password?</Text>
+                  </Pressable>
+                </Link>
+              </View>
+
               <View style={styles.footerRow}>
                 <Text style={styles.footerText}>Don&apos;t have an account? </Text>
                 <Link href="/(auth)/sign-up" replace asChild>
@@ -227,6 +235,15 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     fontSize: 16,
     color: "#fff",
+  },
+  forgotRow: {
+    alignItems: "flex-end",
+    marginTop: 10,
+  },
+  forgotLink: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
+    color: "#a855f7",
   },
   footerRow: {
     flexDirection: "row",

@@ -1,12 +1,15 @@
+import * as Clipboard from "expo-clipboard";
 import { Feather } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -43,6 +46,241 @@ const AD_PLATFORMS = [
   { key: "tiktok" as const, label: "TikTok Ads", icon: "music" as const },
   { key: "google" as const, label: "YouTube Shorts", icon: "youtube" as const },
 ];
+
+// ---------------------------------------------------------------------------
+// Schedule Modal — 7-day content plan with per-item copy buttons
+// ---------------------------------------------------------------------------
+type ScheduleDay = {
+  day: number;
+  tweet: string;
+  reelIdea: string;
+  tiktokScript: string;
+};
+
+function ScheduleModal({
+  visible,
+  schedule,
+  vibeProfile,
+  onClose,
+  colors,
+  insets,
+}: {
+  visible: boolean;
+  schedule: ScheduleDay[];
+  vibeProfile: string;
+  onClose: () => void;
+  colors: ReturnType<typeof useColors>;
+  insets: { top: number; bottom: number };
+}) {
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const copy = async (text: string, key: string) => {
+    await Clipboard.setStringAsync(text);
+    setCopied(key);
+    setTimeout(() => setCopied(null), 1800);
+  };
+
+  const shareAll = async (day: ScheduleDay) => {
+    const msg = [
+      `Day ${day.day} Content Plan`,
+      `\n🐦 Tweet:\n${day.tweet}`,
+      `\n🎬 Reel Idea:\n${day.reelIdea}`,
+      `\n🎵 TikTok Script:\n${day.tiktokScript}`,
+    ].join("\n");
+    await Share.share({ message: msg });
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <View
+        style={[
+          schedStyles.root,
+          { backgroundColor: colors.background, paddingTop: insets.top + 8 },
+        ]}
+      >
+        {/* Header */}
+        <View
+          style={[schedStyles.header, { borderBottomColor: colors.border }]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[schedStyles.title, { color: colors.foreground }]}>
+              7-Day Content Plan
+            </Text>
+            <Text
+              style={[schedStyles.vibe, { color: colors.mutedForeground }]}
+              numberOfLines={1}
+            >
+              {vibeProfile}
+            </Text>
+          </View>
+          <Pressable onPress={onClose} style={schedStyles.closeBtn} hitSlop={8}>
+            <Feather name="x" size={20} color={colors.foreground} />
+          </Pressable>
+        </View>
+
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{
+            padding: 16,
+            paddingBottom: insets.bottom + 32,
+          }}
+        >
+          {schedule.map((day) => (
+            <View
+              key={day.day}
+              style={[
+                schedStyles.dayCard,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              {/* Day badge + share */}
+              <View style={schedStyles.dayHeader}>
+                <View
+                  style={[
+                    schedStyles.dayBadge,
+                    { backgroundColor: colors.primary + "22" },
+                  ]}
+                >
+                  <Text
+                    style={[schedStyles.dayNum, { color: colors.primary }]}
+                  >
+                    Day {day.day}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => shareAll(day)}
+                  style={schedStyles.shareBtn}
+                  hitSlop={8}
+                >
+                  <Feather
+                    name="share-2"
+                    size={14}
+                    color={colors.mutedForeground}
+                  />
+                  <Text
+                    style={[
+                      schedStyles.shareTxt,
+                      { color: colors.mutedForeground },
+                    ]}
+                  >
+                    Share all
+                  </Text>
+                </Pressable>
+              </View>
+
+              {/* Tweet */}
+              <ContentBlock
+                icon="twitter"
+                label="Tweet"
+                content={day.tweet}
+                copyKey={`tweet-${day.day}`}
+                copied={copied}
+                onCopy={copy}
+                accentColor="#1d9bf0"
+                colors={colors}
+              />
+
+              {/* Reel */}
+              <ContentBlock
+                icon="film"
+                label="Reel Idea"
+                content={day.reelIdea}
+                copyKey={`reel-${day.day}`}
+                copied={copied}
+                onCopy={copy}
+                accentColor="#e1306c"
+                colors={colors}
+              />
+
+              {/* TikTok */}
+              <ContentBlock
+                icon="music"
+                label="TikTok Script"
+                content={day.tiktokScript}
+                copyKey={`tiktok-${day.day}`}
+                copied={copied}
+                onCopy={copy}
+                accentColor="#69c9d0"
+                colors={colors}
+              />
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+function ContentBlock({
+  icon,
+  label,
+  content,
+  copyKey,
+  copied,
+  onCopy,
+  accentColor,
+  colors,
+}: {
+  icon: keyof typeof Feather.glyphMap;
+  label: string;
+  content: string;
+  copyKey: string;
+  copied: string | null;
+  onCopy: (text: string, key: string) => void;
+  accentColor: string;
+  colors: ReturnType<typeof useColors>;
+}) {
+  const isCopied = copied === copyKey;
+  return (
+    <View
+      style={[schedStyles.block, { borderTopColor: colors.border }]}
+    >
+      <View style={schedStyles.blockHeader}>
+        <View style={schedStyles.blockLabel}>
+          <Feather name={icon} size={13} color={accentColor} />
+          <Text style={[schedStyles.blockLabelText, { color: accentColor }]}>
+            {label}
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => onCopy(content, copyKey)}
+          style={[
+            schedStyles.copyBtn,
+            {
+              backgroundColor: isCopied
+                ? "#22c55e22"
+                : colors.background,
+              borderColor: isCopied ? "#22c55e" : colors.border,
+            },
+          ]}
+          hitSlop={6}
+        >
+          <Feather
+            name={isCopied ? "check" : "copy"}
+            size={12}
+            color={isCopied ? "#22c55e" : colors.mutedForeground}
+          />
+          <Text
+            style={[
+              schedStyles.copyTxt,
+              { color: isCopied ? "#22c55e" : colors.mutedForeground },
+            ]}
+          >
+            {isCopied ? "Copied!" : "Copy"}
+          </Text>
+        </Pressable>
+      </View>
+      <Text style={[schedStyles.blockContent, { color: colors.foreground }]}>
+        {content}
+      </Text>
+    </View>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -84,9 +322,11 @@ function StatCard({
 function CampaignRow({
   item,
   colors,
+  onViewSchedule,
 }: {
   item: PrCampaignItem;
   colors: ReturnType<typeof useColors>;
+  onViewSchedule?: () => void;
 }) {
   const statusColor =
     item.status === "done"
@@ -103,6 +343,11 @@ function CampaignRow({
       : item.step === "visualizer"
         ? "Visualizer"
         : "Ad Boost";
+
+  const hasSchedule =
+    item.step === "analysis" &&
+    item.status === "done" &&
+    (item.sonicDna?.contentSchedule?.length ?? 0) > 0;
 
   return (
     <View
@@ -137,6 +382,22 @@ function CampaignRow({
           >
             Refunded — {item.errorMessage.slice(0, 60)}
           </Text>
+        ) : null}
+        {hasSchedule && onViewSchedule ? (
+          <Pressable
+            onPress={onViewSchedule}
+            style={[
+              styles.viewScheduleBtn,
+              { backgroundColor: colors.primary + "18", borderColor: colors.primary + "44" },
+            ]}
+            hitSlop={4}
+          >
+            <Feather name="calendar" size={12} color={colors.primary} />
+            <Text style={[styles.viewScheduleTxt, { color: colors.primary }]}>
+              View 7-day schedule
+            </Text>
+            <Feather name="chevron-right" size={12} color={colors.primary} />
+          </Pressable>
         ) : null}
       </View>
       <View style={styles.campaignRight}>
@@ -187,6 +448,9 @@ export default function MogulScreen() {
   const [adPlatform, setAdPlatform] = useState<"tiktok" | "google">("tiktok");
   const [spendUsd, setSpendUsd] = useState("10");
   const [boosting, setBoosting] = useState(false);
+
+  // Schedule modal
+  const [scheduleItem, setScheduleItem] = useState<PrCampaignItem | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
     if (!isRefresh) setLoading(true);
@@ -371,6 +635,7 @@ export default function MogulScreen() {
     tracks.find((t) => t.id === selectedTrackId) ?? tracks[0] ?? null;
 
   return (
+    <>
     <ScrollView
       style={[styles.root, { backgroundColor: colors.background }]}
       contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
@@ -796,7 +1061,18 @@ export default function MogulScreen() {
           </Text>
         ) : (
           campaigns.map((c) => (
-            <CampaignRow key={c.id} item={c} colors={colors} />
+            <CampaignRow
+              key={c.id}
+              item={c}
+              colors={colors}
+              onViewSchedule={
+                c.step === "analysis" &&
+                c.status === "done" &&
+                (c.sonicDna?.contentSchedule?.length ?? 0) > 0
+                  ? () => setScheduleItem(c)
+                  : undefined
+              }
+            />
           ))
         )}
       </View>
@@ -817,6 +1093,19 @@ export default function MogulScreen() {
         </Text>
       </View>
     </ScrollView>
+
+    {/* 7-Day Schedule Modal */}
+    {scheduleItem?.sonicDna?.contentSchedule && (
+      <ScheduleModal
+        visible={!!scheduleItem}
+        schedule={scheduleItem.sonicDna.contentSchedule}
+        vibeProfile={scheduleItem.sonicDna.vibeProfile}
+        onClose={() => setScheduleItem(null)}
+        colors={colors}
+        insets={insets}
+      />
+    )}
+    </>
   );
 }
 
@@ -953,7 +1242,7 @@ const styles = StyleSheet.create({
 
   campaignRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
     borderRadius: 12,
     borderWidth: 1,
@@ -968,6 +1257,18 @@ const styles = StyleSheet.create({
   statusDot: { width: 8, height: 8, borderRadius: 4, marginBottom: 2 },
   statusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   campaignCredits: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  viewScheduleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignSelf: "flex-start",
+  },
+  viewScheduleTxt: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
 
   ledgerBanner: {
     flexDirection: "row",
@@ -1000,5 +1301,85 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
     marginBottom: 8,
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Schedule modal stylesheet
+// ---------------------------------------------------------------------------
+const schedStyles = StyleSheet.create({
+  root: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  title: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  vibe: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dayCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 14,
+    overflow: "hidden",
+  },
+  dayHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 12,
+  },
+  dayBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  dayNum: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  shareBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  shareTxt: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  block: {
+    padding: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  blockHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  blockLabel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  blockLabelText: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  copyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  copyTxt: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  blockContent: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 19,
   },
 });
