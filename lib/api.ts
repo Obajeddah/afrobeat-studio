@@ -1064,3 +1064,53 @@ export async function launchAdBoost(input: {
   }
   return json;
 }
+
+// ---------------------------------------------------------------------------
+// Push Notifications
+// ---------------------------------------------------------------------------
+export async function registerPushToken(token: string): Promise<void> {
+  try {
+    await apiFetch(`${getApiBaseUrl()}/api/notifications/push-token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+  } catch {
+    // Best-effort — don't surface push registration errors to the user
+  }
+}
+
+// ---------------------------------------------------------------------------
+// PR Teaser Analysis (Free users)
+// ---------------------------------------------------------------------------
+export interface PrTeaserResponse {
+  viralPotentialScore: number;
+  scoreLabel: string;
+  vibePreview: string;
+  locked: true;
+  lockedFields: {
+    fullStrategy: string;
+    hashtags: string[];
+    audienceClusters: string[];
+    contentSchedule: string;
+  };
+  upgradeMessage: string;
+}
+
+export async function getPrTeaser(input: {
+  trackId: string;
+  genre: string;
+  mood: string;
+  bpm: number;
+}): Promise<PrTeaserResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/pr/teaser`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Teaser analysis failed");
+    throw new Error(message);
+  }
+  return (await res.json()) as PrTeaserResponse;
+}

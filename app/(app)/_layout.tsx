@@ -1,9 +1,22 @@
 import { useAuth } from "@clerk/expo";
 import { Redirect, Stack } from "expo-router";
-import React from "react";
-import { ActivityIndicator, View } from "react-native";
+import * as Notifications from "expo-notifications";
+import React, { useEffect } from "react";
+import { ActivityIndicator, Platform, View } from "react-native";
 
 import { AuroraBackground } from "@/components/AuroraBackground";
+import { registerPushToken } from "@/lib/api";
+
+// Configure how notifications are presented while the app is in foreground.
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 // Auth gate for the entire authenticated surface of the app. Any route nested
 // under (app) — tabs, modals, deep screens — requires a Clerk session. We
@@ -11,6 +24,31 @@ import { AuroraBackground } from "@/components/AuroraBackground";
 // never see protected UI flicker before being sent to sign in.
 export default function AppLayout() {
   const { isLoaded, isSignedIn } = useAuth();
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+
+    // Register for push notifications and forward the token to the server.
+    // This is best-effort — any failure is swallowed silently.
+    void (async () => {
+      try {
+        if (Platform.OS === "web") return;
+
+        const { status: existingStatus } = await Notifications.getPermissionsAsync();
+        let finalStatus = existingStatus;
+        if (existingStatus !== "granted") {
+          const { status } = await Notifications.requestPermissionsAsync();
+          finalStatus = status;
+        }
+        if (finalStatus !== "granted") return;
+
+        const tokenData = await Notifications.getExpoPushTokenAsync();
+        await registerPushToken(tokenData.data);
+      } catch {
+        // Push registration is non-critical — fail silently
+      }
+    })();
+  }, [isSignedIn]);
 
   if (!isLoaded) {
     return (
