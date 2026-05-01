@@ -224,19 +224,19 @@ export default function ProfileScreen() {
             </Text>
             <Text style={[styles.subDesc, { color: colors.mutedForeground }]}>
               {tier.tier === "Free"
-                ? "Upgrade to unlock more tracks and 100% royalties"
-                : `Renews ${
-                    subscription.renewsAt
-                      ? timeAgo(subscription.renewsAt)
-                      : "soon"
-                  } · ${tier.royaltySplit}% payout`}
+                ? "Listen-only · Upgrade to download and distribute"
+                : tier.tier === "Mogul"
+                  ? `Renews ${subscription.renewsAt ? timeAgo(subscription.renewsAt) : "soon"} · Keep 100% royalties`
+                  : `Renews ${subscription.renewsAt ? timeAgo(subscription.renewsAt) : "soon"} · Keep ${tier.royaltySplit}%`}
             </Text>
           </View>
           <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
         </Pressable>
 
-        {/* Live usage from ElevenLabs */}
-        <UsageCard refreshKey={tracks.length} />
+        {/* Live usage — only visible to subscribed (paid) users */}
+        {tier.tier !== "Free" ? (
+          <UsageCard refreshKey={tracks.length} />
+        ) : null}
 
         {/* Account section */}
         <View style={styles.section}>
@@ -285,15 +285,15 @@ export default function ProfileScreen() {
             <Divider />
             <ListRow
               icon="shield"
-              label="Verify your identity (KYC)"
+              label="Identity verification"
               caption={
                 kycStatus === "verified"
-                  ? "Verified — payouts unlocked"
+                  ? "Verified via Flutterwave — payouts unlocked"
                   : kycStatus === "pending_review"
                     ? "Pending review — usually within 24 hours"
                     : kycStatus === "rejected"
                       ? "Rejected — please resubmit"
-                      : "Required to receive payouts and distribute releases"
+                      : "Powered by Flutterwave · Required to receive payouts"
               }
               actionLabel={kycVerified ? undefined : "Start"}
               onPress={onStartKYC}
@@ -340,6 +340,45 @@ export default function ProfileScreen() {
             ) : null}
           </View>
         </View>
+
+        {/* Billing — only shown to subscribed (paid) users */}
+        {tier.tier !== "Free" ? (
+          <View style={styles.section}>
+            <SectionHeader title="Billing" />
+            <View
+              style={[
+                styles.list,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  borderRadius: colors.radius,
+                },
+              ]}
+            >
+              <ListRow
+                icon="credit-card"
+                label="Payment method"
+                caption="Powered by Flutterwave · Manage your card"
+                onPress={() => router.push("/subscription")}
+                actionLabel="Manage"
+              />
+              <Divider />
+              <ListRow
+                icon="zap"
+                label="Usage this month"
+                caption={`${tier.tier} plan · quota resets monthly`}
+                onPress={() => router.push("/subscription")}
+              />
+              <Divider />
+              <ListRow
+                icon="refresh-cw"
+                label="Change or cancel plan"
+                caption="Switch tiers or cancel your subscription"
+                onPress={() => router.push("/subscription")}
+              />
+            </View>
+          </View>
+        ) : null}
 
         {/* Career section */}
         <View style={styles.section}>

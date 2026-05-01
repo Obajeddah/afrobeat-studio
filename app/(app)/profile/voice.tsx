@@ -48,6 +48,7 @@ export default function VoiceScreen() {
 
   const tier = subscription.tier;
   const isMogul = tier === "Mogul";
+  const canRecordVoice = tier === "Pro" || tier === "Mogul";
 
   const [library, setLibrary] = useState<VoiceLibraryItem[]>([]);
   const [voiceprint, setVoiceprint] = useState<Voiceprint | null>(null);
@@ -207,11 +208,11 @@ export default function VoiceScreen() {
           <>
             {/* ----- Voiceprint ---------------------------------------- */}
             <SectionTitle text="Your voiceprint" />
-            {!isMogul ? (
+            {!canRecordVoice ? (
               <UpsellCard
-                label="Mogul-only feature"
-                body="Voice cloning is included on the Mogul plan. Upgrade to record once and have the AI sing in your voice on every track."
-                cta="See plans"
+                label="Pro & Mogul feature"
+                body="Record your voice once and have the AI sing in your voice on every track. Your voice is saved to your profile and locked to your account for copyright protection."
+                cta="Upgrade — from £19"
                 onPress={() => router.push("/subscription")}
               />
             ) : voiceprint ? (

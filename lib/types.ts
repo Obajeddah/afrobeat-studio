@@ -137,6 +137,8 @@ export interface VoiceLibraryItem {
   description: string;
   kind: "male" | "female";
   language: string;
+  minTier?: "Free" | "Riser" | "Pro" | "Mogul";
+  locked?: boolean; // true when user's tier is below minTier
 }
 
 // ----- Reusable beat / voice samples -----------------------------------

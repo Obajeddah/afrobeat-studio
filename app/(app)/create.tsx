@@ -348,6 +348,8 @@ export default function CreateScreen() {
             format={format}
             setFormat={setFormat}
             tierFormats={tierFormats}
+            userTier={subscription.tier}
+            onVoiceLocked={() => router.push("/subscription")}
           />
         ) : null}
 
@@ -468,6 +470,8 @@ function BriefStep({
   format,
   setFormat,
   tierFormats,
+  userTier,
+  onVoiceLocked,
 }: {
   genre: Genre;
   setGenre: (g: Genre) => void;
@@ -486,6 +490,8 @@ function BriefStep({
   format: AudioFormat;
   setFormat: (f: AudioFormat) => void;
   tierFormats: readonly AudioFormat[];
+  userTier: string;
+  onVoiceLocked: () => void;
 }) {
   const colors = useColors();
   return (
@@ -611,8 +617,10 @@ function BriefStep({
         label="Lead vocal"
         caption={
           voiceprint
-            ? "Pick a voice from the curated library or use your own clone."
-            : "Pick a voice from the curated library. Clone your own on Mogul."
+            ? "Pick a voice or use your cloned voice saved to your profile."
+            : userTier === "Free"
+              ? "1 voice included. Upgrade to Riser or Pro for more voices."
+              : "Pick a voice. Clone your personal voice on Pro or Mogul."
         }
       >
         <View style={styles.pillWrap}>
@@ -633,10 +641,13 @@ function BriefStep({
           {library.map((v) => (
             <Pill
               key={v.id}
-              label={`${v.name} · ${v.kind}`}
-              selected={voiceKey === v.id}
+              label={v.locked ? `${v.name} · locked` : `${v.name} · ${v.kind}`}
+              selected={!v.locked && voiceKey === v.id}
               variant="accent"
-              onPress={() => setVoiceKey(v.id)}
+              onPress={() => {
+                if (!v.locked) setVoiceKey(v.id);
+                else onVoiceLocked();
+              }}
             />
           ))}
         </View>

@@ -175,8 +175,17 @@ export default function KycScreen() {
 
         {showForm ? (
           <>
+            <View style={[styles.trustBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Feather name="shield" size={14} color={colors.success} />
+              <Text style={[styles.trustText, { color: colors.foreground }]}>
+                Verified by{" "}
+                <Text style={{ fontFamily: "Inter_700Bold" }}>Flutterwave</Text>
+                {" "}— a licensed financial services company. Your data is encrypted
+                and never shared with third parties.
+              </Text>
+            </View>
             <Text style={[styles.intro, { color: colors.mutedForeground }]}>
-              Required by Nigerian regulations to receive payouts and to distribute
+              Required by Nigerian regulations to receive payouts and distribute
               to Spotify, Apple Music, Boomplay and Audiomack. We need your BVN,
               your Tax Identification Number (TIN), and a photo of one government ID.
             </Text>
@@ -447,6 +456,21 @@ const styles = StyleSheet.create({
   iconBtn: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   title: { fontFamily: "Inter_700Bold", fontSize: 16 },
   scroll: { padding: 20 },
+  trustBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 10,
+    marginBottom: 12,
+  },
+  trustText: {
+    flex: 1,
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+    lineHeight: 17,
+  },
   intro: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,

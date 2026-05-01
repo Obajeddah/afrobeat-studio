@@ -205,6 +205,19 @@ export default function SubscriptionScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        {/* Geo notice for international users */}
+        {pricing && pricing.currency !== "NGN" && pricing.currency !== "GHS" &&
+         pricing.currency !== "KES" && pricing.currency !== "ZAR" &&
+         pricing.currency !== "XOF" && pricing.currency !== "XAF" &&
+         pricing.currency !== "EGP" ? (
+          <View style={[styles.geoNotice, { backgroundColor: colors.accent + "18", borderColor: colors.accent + "44" }]}>
+            <Feather name="globe" size={14} color={colors.accent} />
+            <Text style={[styles.geoNoticeText, { color: colors.accent }]}>
+              International payments (US, EU) are coming soon. Nigerian & African cards work now.
+            </Text>
+          </View>
+        ) : null}
+
         {/* Hero */}
         <LinearGradient
           colors={[colors.gradientStart, colors.gradientMid, colors.gradientEnd]}
@@ -220,8 +233,7 @@ export default function SubscriptionScreen() {
             Make more.{"\n"}Earn more.{"\n"}Own more.
           </Text>
           <Text style={styles.heroSub}>
-            Built for African artists going global. £20/mo Mogul plan, billed
-            in your local currency. No setup fees, no hidden cuts.
+            Built for African artists going global. £79/mo Mogul plan — keep 100% of royalties. No setup fees, no hidden cuts.
           </Text>
         </LinearGradient>
 
@@ -306,18 +318,27 @@ export default function SubscriptionScreen() {
                       : `${t.tracksPerMonth} tracks/mo`}
                   </Text>
                 </View>
-                <View style={styles.tierStatRow}>
-                  <Feather
-                    name="dollar-sign"
-                    size={12}
-                    color={colors.mutedForeground}
-                  />
-                  <Text
-                    style={[styles.tierStat, { color: colors.mutedForeground }]}
-                  >
-                    Keep {t.royaltySplit}%
-                  </Text>
-                </View>
+                {t.royaltySplit > 0 ? (
+                  <View style={styles.tierStatRow}>
+                    <Feather
+                      name="percent"
+                      size={12}
+                      color={colors.mutedForeground}
+                    />
+                    <Text
+                      style={[styles.tierStat, { color: colors.mutedForeground }]}
+                    >
+                      Keep {t.royaltySplit}%
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.tierStatRow}>
+                    <Feather name="headphones" size={12} color={colors.mutedForeground} />
+                    <Text style={[styles.tierStat, { color: colors.mutedForeground }]}>
+                      Listen-only
+                    </Text>
+                  </View>
+                )}
               </Pressable>
             );
           })}
@@ -393,6 +414,26 @@ export default function SubscriptionScreen() {
                 </Text>
               </View>
             ))}
+            {"locked" in tier && (tier.locked as string[]).length > 0 ? (
+              <>
+                <View style={[styles.lockedDivider, { backgroundColor: colors.border }]} />
+                {(tier.locked as string[]).map((l) => (
+                  <View key={l} style={styles.perkRow}>
+                    <View
+                      style={[
+                        styles.perkCheck,
+                        { backgroundColor: colors.mutedForeground + "22" },
+                      ]}
+                    >
+                      <Feather name="lock" size={12} color={colors.mutedForeground} />
+                    </View>
+                    <Text style={[styles.perkText, { color: colors.mutedForeground }]}>
+                      {l}
+                    </Text>
+                  </View>
+                ))}
+              </>
+            ) : null}
           </View>
         </View>
 
@@ -674,5 +715,23 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingTop: 12,
     borderTopWidth: 1,
+  },
+  geoNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  geoNoticeText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 12,
+    flex: 1,
+    lineHeight: 17,
+  },
+  lockedDivider: {
+    height: 1,
+    marginVertical: 4,
   },
 });
