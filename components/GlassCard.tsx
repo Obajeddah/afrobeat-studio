@@ -115,8 +115,8 @@ export function GlassCard({
           { borderRadius: cornerRadius, opacity: 0.45, pointerEvents: "none", zIndex: 0 },
         ]}
       />
-      {/* Content — z-index 1, always on top of overlays */}
-      <View style={{ padding, zIndex: 1 }}>{children}</View>
+      {/* Content — position:relative + zIndex:1 so CSS respects it on web */}
+      <View style={{ padding, position: "relative", zIndex: 1 }}>{children}</View>
     </>
   );
 

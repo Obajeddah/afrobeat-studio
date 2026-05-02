@@ -329,6 +329,7 @@ const styles = StyleSheet.create({
     padding: 24,
     flex: 1,
     justifyContent: "space-between",
+    position: "relative",
     zIndex: 1,
   },
   heroBadge: { alignSelf: "flex-start" },

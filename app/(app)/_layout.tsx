@@ -2,7 +2,7 @@ import { useAuth } from "@clerk/expo";
 import { Redirect, Stack } from "expo-router";
 import * as Notifications from "expo-notifications";
 import React, { useEffect } from "react";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 
 import { AuroraBackground } from "@/components/AuroraBackground";
 import { registerPushToken } from "@/lib/api";
@@ -52,14 +52,7 @@ export default function AppLayout() {
 
   if (!isLoaded) {
     return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: "#0a0014",
-        }}
-      >
+      <View style={styles.loading}>
         <ActivityIndicator color="#ec4899" size="large" />
       </View>
     );
@@ -70,34 +63,52 @@ export default function AppLayout() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#0a0014" }}>
-      {/* Global aurora layer behind every authenticated screen so the
-          glassmorphic surfaces always have something living to refract. */}
+    <View style={styles.root}>
+      {/* Aurora sits at z=0 — behind all screen content */}
       <AuroraBackground />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          // Transparent so the AuroraBackground bleeds through. Each screen
-          // renders its own transparent root <View>.
-          contentStyle: { backgroundColor: "transparent" },
-          animation: "slide_from_right",
-        }}
-      >
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="create" options={{ presentation: "modal" }} />
-        <Stack.Screen name="track/[id]" />
-        <Stack.Screen name="distribute/[id]" />
-        <Stack.Screen name="release/[id]" />
-        <Stack.Screen name="profile/edit" options={{ presentation: "modal" }} />
-        <Stack.Screen name="profile/voice" options={{ presentation: "modal" }} />
-        <Stack.Screen name="profile/admin" options={{ presentation: "modal" }} />
-        <Stack.Screen name="subscription" options={{ presentation: "modal" }} />
-        <Stack.Screen name="withdraw" />
-        <Stack.Screen name="kyc" />
-        <Stack.Screen name="sync" />
-        <Stack.Screen name="support" />
-        <Stack.Screen name="terms" />
-      </Stack>
+
+      {/* z=1 wrapper ensures Reanimated transform stacking contexts inside
+          AuroraBackground never float above screen text on web */}
+      <View style={styles.stackLayer}>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: "transparent" },
+            animation: "slide_from_right",
+          }}
+        >
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="create" options={{ presentation: "modal" }} />
+          <Stack.Screen name="track/[id]" />
+          <Stack.Screen name="distribute/[id]" />
+          <Stack.Screen name="release/[id]" />
+          <Stack.Screen name="profile/edit" options={{ presentation: "modal" }} />
+          <Stack.Screen name="profile/voice" options={{ presentation: "modal" }} />
+          <Stack.Screen name="profile/admin" options={{ presentation: "modal" }} />
+          <Stack.Screen name="subscription" options={{ presentation: "modal" }} />
+          <Stack.Screen name="withdraw" />
+          <Stack.Screen name="kyc" />
+          <Stack.Screen name="sync" />
+          <Stack.Screen name="support" />
+          <Stack.Screen name="terms" />
+        </Stack>
+      </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: "#0a0014" },
+  loading: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#040010",
+  },
+  // absoluteFill + zIndex:1 so the stack always paints above the aurora on web.
+  // On native zIndex is also respected so behaviour is consistent.
+  stackLayer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 1,
+  },
+});
