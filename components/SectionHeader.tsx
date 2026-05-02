@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -22,10 +23,18 @@ export function SectionHeader({ title, caption, actionLabel, onAction }: Section
 
   return (
     <View style={styles.row}>
-      <View style={[styles.titleWrap, { flex: 1 }]}>
-        <Text style={styles.title}>{title}</Text>
+      <View style={{ flex: 1 }}>
+        {/* Brand gradient chip behind the title for guaranteed contrast */}
+        <LinearGradient
+          colors={[colors.gradientStart, colors.gradientMid]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.titleChip}
+        >
+          <Text style={styles.title}>{title}</Text>
+        </LinearGradient>
         {caption ? (
-          <Text style={[styles.caption, { color: colors.mutedForeground }]}>{caption}</Text>
+          <Text style={styles.caption}>{caption}</Text>
         ) : null}
       </View>
       {actionLabel && onAction ? (
@@ -34,10 +43,7 @@ export function SectionHeader({ title, caption, actionLabel, onAction }: Section
             onPress={onAction}
             onPressIn={() => { scale.value = withSpring(0.93); }}
             onPressOut={() => { scale.value = withSpring(1); }}
-            style={[
-              styles.actionBtn,
-              { backgroundColor: colors.glassFill, borderColor: colors.glassBorder },
-            ]}
+            style={[styles.actionBtn, { backgroundColor: colors.glassFill, borderColor: colors.glassBorder }]}
           >
             <Text style={[styles.action, { color: colors.primary }]}>{actionLabel}</Text>
           </Pressable>
@@ -54,26 +60,25 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 14,
   },
-  titleWrap: {
+  titleChip: {
     alignSelf: "flex-start",
-    backgroundColor: "rgba(255,255,255,0.92)",
     borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginBottom: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginBottom: 4,
   },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 20,
     letterSpacing: -0.5,
-    color: "#0a0014",
+    color: "#ffffff",
   },
   caption: {
     fontFamily: "Inter_500Medium",
     fontSize: 12,
-    marginTop: 4,
+    marginTop: 2,
     letterSpacing: 0.1,
-    color: "rgba(255,255,255,0.75)",
+    color: "rgba(255,255,255,0.65)",
   },
   actionBtn: {
     paddingHorizontal: 12,
