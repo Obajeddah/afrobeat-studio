@@ -49,7 +49,7 @@ export default function Landing() {
             <Feature
               icon="zap"
               title="AI music generation"
-              body="Type a vibe, get a full Afrobeats / Amapiano / Highlife track in seconds."
+              body="Type a vibe in any language — get a full Afrobeats, Amapiano, Highlife, Afropop or local-genre track in seconds."
             />
             <Feature
               icon="upload-cloud"

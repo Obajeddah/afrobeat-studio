@@ -98,7 +98,7 @@ export function AuroraBackground({ animated = true }: AuroraBackgroundProps) {
         ]}
       >
         <LinearGradient
-          colors={[`${colors.auroraPink}C0`, `${colors.auroraPink}00`]}
+          colors={[`${colors.auroraPink}40`, `${colors.auroraPink}00`]}
           start={{ x: 0.5, y: 0.5 }}
           end={{ x: 1, y: 1 }}
           style={[styles.blob, { borderRadius: blobSize / 2 }]}
@@ -114,7 +114,7 @@ export function AuroraBackground({ animated = true }: AuroraBackgroundProps) {
         ]}
       >
         <LinearGradient
-          colors={[`${colors.auroraViolet}AA`, `${colors.auroraViolet}00`]}
+          colors={[`${colors.auroraViolet}38`, `${colors.auroraViolet}00`]}
           start={{ x: 0.5, y: 0.5 }}
           end={{ x: 0, y: 0 }}
           style={[styles.blob, { borderRadius: blobSize / 2 }]}
@@ -130,7 +130,7 @@ export function AuroraBackground({ animated = true }: AuroraBackgroundProps) {
         ]}
       >
         <LinearGradient
-          colors={[`${colors.auroraCyan}60`, `${colors.auroraCyan}00`]}
+          colors={[`${colors.auroraCyan}28`, `${colors.auroraCyan}00`]}
           start={{ x: 0.5, y: 0.5 }}
           end={{ x: 1, y: 0 }}
           style={[styles.blob, { borderRadius: (blobSize * 0.65) / 2 }]}
@@ -153,18 +153,18 @@ export function AuroraBackground({ animated = true }: AuroraBackgroundProps) {
         />
       </Animated.View>
 
-      {/* Vignette — deeper for 2027 */}
+      {/* Vignette — stronger dark wash so text sits on near-black */}
       <LinearGradient
-        colors={["rgba(4,0,16,0)", "rgba(4,0,16,0.65)"]}
+        colors={["rgba(4,0,16,0.45)", "rgba(4,0,16,0.85)"]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
       {/* Top-edge darkening */}
       <LinearGradient
-        colors={["rgba(4,0,16,0.4)", "rgba(4,0,16,0)"]}
+        colors={["rgba(4,0,16,0.55)", "rgba(4,0,16,0)"]}
         start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 0.2 }}
+        end={{ x: 0.5, y: 0.25 }}
         style={StyleSheet.absoluteFill}
       />
     </View>

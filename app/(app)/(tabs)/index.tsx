@@ -115,9 +115,9 @@ export default function HomeScreen() {
                   </LinearGradient>
                 </View>
 
-                <Text style={styles.heroTitle}>Generate your next{"\n"}Afrobeats hit</Text>
+                <Text style={styles.heroTitle}>Generate your{"\n"}next hit</Text>
                 <Text style={styles.heroSub}>
-                  Pick a vibe, drop a hook, and we'll produce a finished track in seconds.
+                  Any genre, any language — pick a vibe, drop a hook, and your track is ready in seconds.
                 </Text>
 
                 <View style={styles.heroFooter}>
@@ -190,7 +190,7 @@ export default function HomeScreen() {
         <View style={styles.section}>
           <SectionHeader
             title="Discover the new wave"
-            caption="Independent African artists distributing through Afrobeat Studio"
+            caption="Independent artists from across Africa distributing globally"
           />
           <ScrollView
             horizontal

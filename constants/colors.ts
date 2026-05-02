@@ -1,10 +1,10 @@
 const colors = {
   light: {
-    text: "#f0eaff",
+    text: "#ffffff",
     tint: "#ff1a85",
 
     background: "#040010",
-    foreground: "#f0eaff",
+    foreground: "#ffffff",
 
     card: "#0e0520",
     cardForeground: "#f0eaff",
