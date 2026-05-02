@@ -98,22 +98,25 @@ export function GlassCard({
 
   const inner = (
     <>
+      {/* Background fill — z-index 0 (below content) */}
       <View
         style={[
           StyleSheet.absoluteFill,
-          { backgroundColor: fill, borderRadius: cornerRadius, pointerEvents: "none" },
+          { backgroundColor: fill, borderRadius: cornerRadius, pointerEvents: "none", zIndex: 0 },
         ]}
       />
+      {/* Inner gloss highlight — z-index 0, stays behind content */}
       <LinearGradient
         colors={innerHighlightColors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[
           StyleSheet.absoluteFill,
-          { borderRadius: cornerRadius, opacity: 0.55, pointerEvents: "none" },
+          { borderRadius: cornerRadius, opacity: 0.45, pointerEvents: "none", zIndex: 0 },
         ]}
       />
-      <View style={{ padding }}>{children}</View>
+      {/* Content — z-index 1, always on top of overlays */}
+      <View style={{ padding, zIndex: 1 }}>{children}</View>
     </>
   );
 
@@ -126,9 +129,12 @@ export function GlassCard({
       {inner}
     </BlurView>
   ) : (
+    // On web we skip backdrop-filter entirely — it causes Chrome/Safari to
+    // composite text into a blurry GPU layer. The dark semi-opaque fill is
+    // sufficient for the frosted-glass look without the rendering artefact.
     <View
       style={[
-        { backgroundColor: "rgba(12, 4, 24, 0.60)", backdropFilter: "blur(28px)" } as ViewStyle,
+        { backgroundColor: "rgba(10, 2, 20, 0.72)" } as ViewStyle,
         { borderRadius: cornerRadius },
       ]}
     >

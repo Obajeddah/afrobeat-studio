@@ -90,43 +90,45 @@ export default function HomeScreen() {
               end={{ x: 1, y: 1 }}
               style={[styles.hero, { borderRadius: colors.radius + 4 }]}
             >
-              {/* Top-left gloss */}
+              {/* Decorative overlays — pinned below content with zIndex:0 */}
               <LinearGradient
-                colors={["rgba(255,255,255,0.32)", "rgba(255,255,255,0)"] as const}
+                colors={["rgba(255,255,255,0.28)", "rgba(255,255,255,0)"] as const}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
-                style={[StyleSheet.absoluteFill, { borderRadius: colors.radius + 4, pointerEvents: "none" }]}
+                style={[StyleSheet.absoluteFill, { borderRadius: colors.radius + 4, pointerEvents: "none", zIndex: 0 }]}
               />
-              {/* Iridescent hairline border */}
-              <View style={[StyleSheet.absoluteFill, styles.heroBorderMask, { borderRadius: colors.radius + 4 }]} />
+              <View style={[StyleSheet.absoluteFill, styles.heroBorderMask, { borderRadius: colors.radius + 4, zIndex: 0 }]} />
 
-              <View style={styles.heroBadge}>
-                <LinearGradient
-                  colors={[colors.accent, colors.gradientStart] as const}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.heroBadgeGrad}
-                >
-                  <Feather name="zap" size={11} color="white" />
-                  <Text style={styles.heroBadgeText}>
-                    AI STUDIO · {tier.tier.toUpperCase()}
-                  </Text>
-                </LinearGradient>
-              </View>
-
-              <Text style={styles.heroTitle}>Generate your next{"\n"}Afrobeats hit</Text>
-              <Text style={styles.heroSub}>
-                Pick a vibe, drop a hook, and we'll produce a finished track in seconds.
-              </Text>
-
-              <View style={styles.heroFooter}>
-                <View style={styles.heroCta}>
-                  <Text style={styles.heroCtaText}>Open Studio</Text>
-                  <Feather name="arrow-right" size={16} color="white" />
+              {/* Content — always above overlays */}
+              <View style={styles.heroContent}>
+                <View style={styles.heroBadge}>
+                  <LinearGradient
+                    colors={[colors.accent, colors.gradientStart] as const}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.heroBadgeGrad}
+                  >
+                    <Feather name="zap" size={11} color="white" />
+                    <Text style={styles.heroBadgeText}>
+                      AI STUDIO · {tier.tier.toUpperCase()}
+                    </Text>
+                  </LinearGradient>
                 </View>
-                <Text style={styles.heroQuota}>
-                  {tracksLeft} / {tracksTotal} left this month
+
+                <Text style={styles.heroTitle}>Generate your next{"\n"}Afrobeats hit</Text>
+                <Text style={styles.heroSub}>
+                  Pick a vibe, drop a hook, and we'll produce a finished track in seconds.
                 </Text>
+
+                <View style={styles.heroFooter}>
+                  <View style={styles.heroCta}>
+                    <Text style={styles.heroCtaText}>Open Studio</Text>
+                    <Feather name="arrow-right" size={16} color="white" />
+                  </View>
+                  <Text style={styles.heroQuota}>
+                    {tracksLeft} / {tracksTotal} left this month
+                  </Text>
+                </View>
               </View>
             </LinearGradient>
           </View>
@@ -320,10 +322,14 @@ const styles = StyleSheet.create({
     pointerEvents: "none",
   },
   hero: {
-    padding: 24,
     overflow: "hidden",
     minHeight: 250,
+  },
+  heroContent: {
+    padding: 24,
+    flex: 1,
     justifyContent: "space-between",
+    zIndex: 1,
   },
   heroBadge: { alignSelf: "flex-start" },
   heroBadgeGrad: {
