@@ -90,7 +90,7 @@ export default function StudioScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Quota card — glass with ring meter */}
-        <GlassCard tone="strong" glow glowColor={colors.primary} padding={20} iridescent>
+        <GlassCard tone="strong" glow padding={20}>
           <View style={styles.quotaInner}>
             {/* Ring meter */}
             <View style={styles.ringWrap}>

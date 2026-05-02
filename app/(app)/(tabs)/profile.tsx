@@ -203,10 +203,8 @@ export default function ProfileScreen() {
 
         {/* ── Subscription badge ─────────────────────────────────────── */}
         <GlassCard
-          iridescent={isMogul}
           tone={isMogul ? "strong" : "default"}
           glow={isMogul}
-          glowColor={isMogul ? colors.accent : colors.primary}
           padding={18}
           radius={colors.radius}
           onPress={() => router.push("/subscription")}
