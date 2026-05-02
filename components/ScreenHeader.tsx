@@ -77,17 +77,14 @@ export function ScreenHeader({
               colors={[colors.gradientStart, colors.gradientMid, colors.auroraCyan] as const}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
-              style={{ borderRadius: 4 }}
+              style={[styles.titlePill, { padding: 0 }]}
             >
-              <Text
-                style={[styles.title, { color: "transparent" }]}
-                // On web we can use background-clip; on native we overlay transparent text
-              >
-                {title}
-              </Text>
+              <Text style={[styles.title, { color: "#ffffff" }]}>{title}</Text>
             </LinearGradient>
           ) : (
-            <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
+            <View style={styles.titlePill}>
+              <Text style={styles.title}>{title}</Text>
+            </View>
           )}
           {subtitle ? (
             <Text style={[styles.sub, { color: colors.mutedForeground }]}>{subtitle}</Text>
@@ -122,11 +119,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  titlePill: {
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(255,255,255,0.92)",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 26,
     letterSpacing: -0.8,
-    color: "#ffffff",
+    color: "#0a0014",
   },
   sub: {
     fontFamily: "Inter_500Medium",

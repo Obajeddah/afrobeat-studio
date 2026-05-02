@@ -22,8 +22,8 @@ export function SectionHeader({ title, caption, actionLabel, onAction }: Section
 
   return (
     <View style={styles.row}>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
+      <View style={[styles.titleWrap, { flex: 1 }]}>
+        <Text style={styles.title}>{title}</Text>
         {caption ? (
           <Text style={[styles.caption, { color: colors.mutedForeground }]}>{caption}</Text>
         ) : null}
@@ -54,18 +54,26 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 14,
   },
+  titleWrap: {
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(255,255,255,0.92)",
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 2,
+  },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 20,
     letterSpacing: -0.5,
-    color: "#ffffff",
+    color: "#0a0014",
   },
   caption: {
     fontFamily: "Inter_500Medium",
     fontSize: 12,
-    marginTop: 2,
+    marginTop: 4,
     letterSpacing: 0.1,
-    color: "rgba(255,255,255,0.65)",
+    color: "rgba(255,255,255,0.75)",
   },
   actionBtn: {
     paddingHorizontal: 12,
