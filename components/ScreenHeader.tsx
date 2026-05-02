@@ -38,7 +38,7 @@ export function ScreenHeader({
   const backAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: backScale.value }] }));
 
   return (
-    <View style={[styles.wrap, { paddingTop: topPad + 10 }]}>
+    <View style={[styles.wrap, { paddingTop: topPad + 10, backgroundColor: "transparent" }]}>
       <View style={styles.row}>
         {showBack ? (
           <Animated.View style={backAnimStyle}>
@@ -56,7 +56,7 @@ export function ScreenHeader({
                 },
               ]}
             >
-              <Feather name="chevron-left" size={22} color="#ffffff" />
+              <Feather name="chevron-left" size={22} color={colors.foreground} />
             </Pressable>
           </Animated.View>
         ) : null}
@@ -66,17 +66,15 @@ export function ScreenHeader({
               colors={[colors.gradientStart, colors.gradientMid, colors.auroraCyan] as const}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
-              style={styles.titleChip}
+              style={{ borderRadius: 4, alignSelf: "flex-start" }}
             >
-              <Text style={styles.title}>{title}</Text>
+              <Text style={[styles.title, { color: "#ffffff", paddingHorizontal: 4 }]}>{title}</Text>
             </LinearGradient>
           ) : (
-            <View style={styles.titleChip}>
-              <Text style={styles.title}>{title}</Text>
-            </View>
+            <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
           )}
           {subtitle ? (
-            <Text style={styles.sub}>{subtitle}</Text>
+            <Text style={[styles.sub, { color: colors.mutedForeground }]}>{subtitle}</Text>
           ) : null}
         </View>
         {rightLabel && onRightPress ? (
@@ -93,11 +91,7 @@ export function ScreenHeader({
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    paddingHorizontal: 20,
-    paddingBottom: 18,
-    backgroundColor: "rgba(4,0,16,0.85)",
-  },
+  wrap: { paddingHorizontal: 20, paddingBottom: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 14 },
   iconBtn: {
     width: 42,
@@ -106,24 +100,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  titleChip: {
-    alignSelf: "flex-start",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 26,
     letterSpacing: -0.8,
-    color: "#ffffff",
   },
   sub: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
     marginTop: 3,
     letterSpacing: 0.1,
-    color: "rgba(255,255,255,0.65)",
   },
   rightBtn: {
     paddingHorizontal: 14,

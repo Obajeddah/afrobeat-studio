@@ -16,14 +16,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-// Two-stage email + password sign-up using Clerk Core v3 SDK:
-//   1. `signUp.password({ emailAddress, password })` then
-//      `signUp.verifications.sendEmailCode()` triggers a one-time code.
-//   2. `signUp.verifications.verifyEmailCode({ code })` then
-//      `signUp.finalize()` activates the new session.
-// The `<View nativeID="clerk-captcha" />` slot is required — Clerk's Smart
-// CAPTCHA mounts into it during the first `password()` call. Removing it
-// breaks the bot-protection challenge silently.
 export default function SignUpScreen() {
   const { signUp, errors, fetchStatus } = useSignUp();
   const router = useRouter();
@@ -32,20 +24,24 @@ export default function SignUpScreen() {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [genericError, setGenericError] = useState<string | null>(null);
+  // Local step controls which screen to show, independent of Clerk status
+  const [step, setStep] = useState<"form" | "verify">("form");
 
   const submitting = fetchStatus === "fetching";
 
   const needsVerification =
-    signUp.status === "missing_requirements" &&
-    signUp.unverifiedFields.includes("email_address") &&
-    signUp.missingFields.length === 0;
+    step === "verify" ||
+    (signUp.status === "missing_requirements" &&
+      signUp.unverifiedFields.includes("email_address") &&
+      signUp.missingFields.length === 0);
 
   const handleSubmit = async () => {
     setGenericError(null);
     try {
       const { error } = await signUp.password({ emailAddress, password });
-      if (error) return; // surfaced via errors.fields below
+      if (error) return;
       await signUp.verifications.sendEmailCode();
+      setStep("verify");
     } catch (err) {
       setGenericError(
         err instanceof Error ? err.message : "Couldn't start sign-up.",
@@ -74,6 +70,12 @@ export default function SignUpScreen() {
     }
   };
 
+  const handleChangeEmail = () => {
+    setStep("form");
+    setCode("");
+    setGenericError(null);
+  };
+
   return (
     <View style={styles.root}>
       <LinearGradient
@@ -92,7 +94,7 @@ export default function SignUpScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <Pressable
-              onPress={() => router.back()}
+              onPress={needsVerification ? handleChangeEmail : () => router.back()}
               style={styles.backBtn}
               hitSlop={12}
             >
@@ -119,6 +121,7 @@ export default function SignUpScreen() {
                     placeholderTextColor="#64748b"
                     editable={!submitting}
                     maxLength={6}
+                    autoFocus
                   />
                   {errors.fields.code ? (
                     <Text style={styles.fieldError}>
@@ -153,12 +156,18 @@ export default function SignUpScreen() {
 
                   <Pressable
                     onPress={() => signUp.verifications.sendEmailCode()}
-                    style={({ pressed }) => [
-                      styles.linkBtn,
-                      pressed && { opacity: 0.7 },
-                    ]}
+                    style={({ pressed }) => [styles.linkBtn, pressed && { opacity: 0.7 }]}
                   >
                     <Text style={styles.linkBtnText}>Send a new code</Text>
+                  </Pressable>
+
+                  {/* Change email button */}
+                  <Pressable
+                    onPress={handleChangeEmail}
+                    style={({ pressed }) => [styles.changeEmailBtn, pressed && { opacity: 0.7 }]}
+                  >
+                    <Feather name="mail" size={14} color="#a855f7" style={{ marginRight: 6 }} />
+                    <Text style={styles.changeEmailTxt}>Wrong email? Change it</Text>
                   </Pressable>
                 </View>
               </>
@@ -240,7 +249,6 @@ export default function SignUpScreen() {
                     </Link>
                   </View>
 
-                  {/* Required mount point for Clerk's bot-protection CAPTCHA. */}
                   <View nativeID="clerk-captcha" />
                 </View>
               </>
@@ -326,6 +334,22 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
     fontSize: 14,
     color: "#cbd5e1",
+  },
+  changeEmailBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+    marginTop: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "rgba(168,85,247,0.3)",
+    backgroundColor: "rgba(168,85,247,0.08)",
+  },
+  changeEmailTxt: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 14,
+    color: "#a855f7",
   },
   footerRow: {
     flexDirection: "row",

@@ -1,4 +1,4 @@
-import { useSignIn } from "@clerk/expo";
+import { useClerk, useSignIn } from "@clerk/expo";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -16,14 +16,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-// Two-stage Clerk password reset via the underlying SignIn resource:
-//   Stage 1 — sends a 6-digit OTP to the user's email.
-//   Stage 2 — user enters code + new password; session is activated.
-//
-// The headless v3 `signIn` wrapper doesn't expose `create()` with the
-// reset_password_email_code strategy or `attemptFirstFactor()` in its types,
-// so we access them via the raw resource cast below.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RawSignIn = {
   create: (params: { strategy: string; identifier: string }) => Promise<{ status: string }>;
   attemptFirstFactor: (params: { strategy: string; code: string; password: string }) => Promise<{ status: string; createdSessionId?: string }>;
@@ -33,6 +25,7 @@ type RawSignIn = {
 
 export default function ForgotPasswordScreen() {
   const { signIn, fetchStatus } = useSignIn();
+  const { setActive } = useClerk();
   const router = useRouter();
 
   const [stage, setStage] = useState<"email" | "reset">("email");
@@ -48,7 +41,6 @@ export default function ForgotPasswordScreen() {
 
   const rawSignIn = signIn as unknown as RawSignIn;
 
-  // ---- Stage 1: send reset code ----
   const handleSendCode = async () => {
     setError(null);
     if (!email.trim()) {
@@ -73,7 +65,6 @@ export default function ForgotPasswordScreen() {
     }
   };
 
-  // ---- Stage 2: verify code + set new password ----
   const handleReset = async () => {
     setError(null);
     if (!code.trim()) {
@@ -95,9 +86,10 @@ export default function ForgotPasswordScreen() {
         code: code.trim(),
         password: newPassword,
       });
-      if (result.status === "complete") {
+      if (result.status === "complete" && result.createdSessionId) {
+        // Activate the new session before navigating
+        await setActive({ session: result.createdSessionId });
         setSuccess(true);
-        // Brief moment to show the success state, then navigate
         setTimeout(() => {
           router.replace("/(app)/(tabs)");
         }, 800);
@@ -140,7 +132,6 @@ export default function ForgotPasswordScreen() {
               <Feather name="arrow-left" size={22} color="#fff" />
             </Pressable>
 
-            {/* Icon */}
             <View style={styles.iconWrap}>
               <LinearGradient
                 colors={["#ec4899", "#a855f7"]}
@@ -160,7 +151,6 @@ export default function ForgotPasswordScreen() {
                 : `We sent a 6-digit code to ${email}. Enter it below with your new password.`}
             </Text>
 
-            {/* ---- Stage 1: email ---- */}
             {stage === "email" && (
               <View style={styles.form}>
                 <Text style={styles.label}>Email address</Text>
@@ -211,7 +201,6 @@ export default function ForgotPasswordScreen() {
               </View>
             )}
 
-            {/* ---- Stage 2: code + new password ---- */}
             {stage === "reset" && !success && (
               <View style={styles.form}>
                 <Text style={styles.label}>Reset code</Text>
@@ -244,11 +233,7 @@ export default function ForgotPasswordScreen() {
                     style={styles.eyeBtn}
                     hitSlop={8}
                   >
-                    <Feather
-                      name={showPassword ? "eye-off" : "eye"}
-                      size={18}
-                      color="#94a3b8"
-                    />
+                    <Feather name={showPassword ? "eye-off" : "eye"} size={18} color="#94a3b8" />
                   </Pressable>
                 </View>
 
@@ -271,9 +256,7 @@ export default function ForgotPasswordScreen() {
                   disabled={!code || !newPassword || !confirmPassword || submitting}
                   style={({ pressed }) => [
                     styles.primaryBtn,
-                    (!code || !newPassword || !confirmPassword || submitting) && {
-                      opacity: 0.5,
-                    },
+                    (!code || !newPassword || !confirmPassword || submitting) && { opacity: 0.5 },
                     pressed && { opacity: 0.85 },
                   ]}
                 >
@@ -301,7 +284,6 @@ export default function ForgotPasswordScreen() {
               </View>
             )}
 
-            {/* ---- Success state ---- */}
             {success && (
               <View style={styles.successWrap}>
                 <View style={styles.successIcon}>

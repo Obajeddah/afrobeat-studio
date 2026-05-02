@@ -1,4 +1,3 @@
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -24,17 +23,9 @@ export function SectionHeader({ title, caption, actionLabel, onAction }: Section
   return (
     <View style={styles.row}>
       <View style={{ flex: 1 }}>
-        {/* Brand gradient chip behind the title for guaranteed contrast */}
-        <LinearGradient
-          colors={[colors.gradientStart, colors.gradientMid]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={styles.titleChip}
-        >
-          <Text style={styles.title}>{title}</Text>
-        </LinearGradient>
+        <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
         {caption ? (
-          <Text style={styles.caption}>{caption}</Text>
+          <Text style={[styles.caption, { color: colors.mutedForeground }]}>{caption}</Text>
         ) : null}
       </View>
       {actionLabel && onAction ? (
@@ -60,25 +51,16 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 14,
   },
-  titleChip: {
-    alignSelf: "flex-start",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    marginBottom: 4,
-  },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 20,
     letterSpacing: -0.5,
-    color: "#ffffff",
   },
   caption: {
     fontFamily: "Inter_500Medium",
     fontSize: 12,
     marginTop: 2,
     letterSpacing: 0.1,
-    color: "rgba(255,255,255,0.65)",
   },
   actionBtn: {
     paddingHorizontal: 12,
