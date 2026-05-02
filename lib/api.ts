@@ -1097,6 +1097,32 @@ export interface PrTeaserResponse {
   upgradeMessage: string;
 }
 
+// ---------------------------------------------------------------------------
+// Me — server-authoritative user profile including tier
+// ---------------------------------------------------------------------------
+export interface MeResponse {
+  userId: string;
+  tier: string;
+  isAdmin: boolean;
+  stageName: string | null;
+  email: string | null;
+}
+
+export async function getMe(): Promise<MeResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/me`);
+  if (!res.ok) throw new Error("Failed to fetch me");
+  return (await res.json()) as MeResponse;
+}
+
+export async function setMyTier(tier: string): Promise<void> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/me/set-tier`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tier }),
+  });
+  if (!res.ok) throw new Error("Failed to set tier");
+}
+
 export async function getPrTeaser(input: {
   trackId: string;
   genre: string;

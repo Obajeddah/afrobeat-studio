@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { GlassCard } from "@/components/GlassCard";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionHeader } from "@/components/SectionHeader";
 import { UsageCard } from "@/components/UsageCard";
@@ -42,8 +43,6 @@ export default function ProfileScreen() {
   const tier = useTierLimits();
   const isWeb = Platform.OS === "web";
 
-  // Track KYC state separately so the Withdraw row can route the user to
-  // the right next step. Refreshed every time the screen mounts.
   const [kycStatus, setKycStatus] = React.useState<KycStatus>("not_started");
   React.useEffect(() => {
     void (async () => {
@@ -70,10 +69,7 @@ export default function ProfileScreen() {
       )
     : 0;
 
-  // ---- Action handlers for every row in the profile screen --------------
   const onEditProfile = () => router.push("/profile/edit");
-  // Route the user to the next thing they need to do for a payout, so the
-  // Withdraw button never silently 403s on a bare-bones account.
   const onWithdraw = () => {
     if (!kycVerified) {
       router.push("/kyc");
@@ -117,8 +113,6 @@ export default function ProfileScreen() {
           style: "destructive",
           onPress: async () => {
             await signOut();
-            // The (app) layout will detect the missing session on its next
-            // render and redirect to /(auth)/landing automatically.
           },
         },
       ],
@@ -141,6 +135,8 @@ export default function ProfileScreen() {
   const onHelpCenter = () =>
     openLink("https://afrobeatstudio.app/help", "Help center");
 
+  const isMogul = tier.tier === "Mogul";
+
   return (
     <View style={[styles.container, { backgroundColor: "transparent" }]}>
       <ScreenHeader title="Profile" />
@@ -151,13 +147,20 @@ export default function ProfileScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Identity card */}
+        {/* ── Identity card ─────────────────────────────────────────── */}
         <LinearGradient
           colors={[colors.gradientStart, colors.gradientEnd]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[styles.identity, { borderRadius: colors.radius * 1.25 }]}
         >
+          {/* Top-left gloss */}
+          <LinearGradient
+            colors={["rgba(255,255,255,0.28)", "rgba(255,255,255,0)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[StyleSheet.absoluteFill, { borderRadius: colors.radius * 1.25, pointerEvents: "none" }]}
+          />
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>
               {profile.stageName
@@ -198,66 +201,66 @@ export default function ProfileScreen() {
           </View>
         </LinearGradient>
 
-        {/* Subscription */}
-        <Pressable
+        {/* ── Subscription badge ─────────────────────────────────────── */}
+        <GlassCard
+          iridescent={isMogul}
+          tone={isMogul ? "strong" : "default"}
+          glow={isMogul}
+          glowColor={isMogul ? colors.accent : colors.primary}
+          padding={18}
+          radius={colors.radius}
           onPress={() => router.push("/subscription")}
-          style={[
-            styles.subCard,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              borderRadius: colors.radius,
-            },
-          ]}
         >
-          <View
-            style={[
-              styles.subBadge,
-              { backgroundColor: colors.accent + "22" },
-            ]}
-          >
-            <Feather name="award" size={20} color={colors.accent} />
+          <View style={styles.subRow}>
+            <View
+              style={[
+                styles.subBadge,
+                {
+                  backgroundColor: isMogul
+                    ? colors.accent + "22"
+                    : colors.primary + "18",
+                  shadowColor: isMogul ? colors.accent : colors.primary,
+                },
+              ]}
+            >
+              <Feather
+                name="award"
+                size={22}
+                color={isMogul ? colors.accent : colors.primary}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.subTier, { color: colors.foreground }]}>
+                {tier.tier} plan
+              </Text>
+              <Text style={[styles.subDesc, { color: colors.mutedForeground }]}>
+                {tier.tier === "Free"
+                  ? "Listen-only · Upgrade to download and distribute"
+                  : tier.tier === "Mogul"
+                    ? `Renews ${subscription.renewsAt ? timeAgo(subscription.renewsAt) : "soon"} · Keep 100% royalties`
+                    : `Renews ${subscription.renewsAt ? timeAgo(subscription.renewsAt) : "soon"} · Keep ${tier.royaltySplit}%`}
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.subTier, { color: colors.foreground }]}>
-              {tier.tier} plan
-            </Text>
-            <Text style={[styles.subDesc, { color: colors.mutedForeground }]}>
-              {tier.tier === "Free"
-                ? "Listen-only · Upgrade to download and distribute"
-                : tier.tier === "Mogul"
-                  ? `Renews ${subscription.renewsAt ? timeAgo(subscription.renewsAt) : "soon"} · Keep 100% royalties`
-                  : `Renews ${subscription.renewsAt ? timeAgo(subscription.renewsAt) : "soon"} · Keep ${tier.royaltySplit}%`}
-            </Text>
-          </View>
-          <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-        </Pressable>
+        </GlassCard>
 
-        {/* Live usage — only visible to subscribed (paid) users */}
+        {/* ── Live usage ──────────────────────────────────────────────── */}
         {tier.tier !== "Free" ? (
           <UsageCard refreshKey={tracks.length} />
         ) : null}
 
-        {/* Account section */}
+        {/* ── Account section ─────────────────────────────────────────── */}
         <View style={styles.section}>
           <SectionHeader title="Account" />
-          <View
-            style={[
-              styles.list,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                borderRadius: colors.radius,
-              },
-            ]}
-          >
+          <GlassCard tone="default" padding={0} radius={colors.radius} noBlur>
             <ListRow
               icon="user"
               label="Edit artist profile"
               caption={profile.stageName}
               onPress={onEditProfile}
             />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="arrow-up-right"
               label="Withdraw funds"
@@ -279,10 +282,10 @@ export default function ProfileScreen() {
               statusColor={
                 availableBalanceNgn > 0 && kycVerified && bankAccounts.length > 0
                   ? colors.success
-                  : colors.mutedForeground
+                  : undefined
               }
             />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="shield"
               label="Identity verification"
@@ -299,7 +302,7 @@ export default function ProfileScreen() {
               onPress={onStartKYC}
               statusColor={kycVerified ? colors.success : undefined}
             />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="credit-card"
               label="Payout bank accounts"
@@ -313,23 +316,23 @@ export default function ProfileScreen() {
               actionLabel={kycVerified ? "Manage" : undefined}
               onPress={kycVerified ? onManageBanks : onStartKYC}
             />
-            <Divider />
+            <GlassDivider />
             <ListRow icon="bell" label="Notifications" toggle defaultOn />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="mic"
               label="Voice & samples"
               caption={
-                tier.tier === "Mogul"
+                isMogul
                   ? "Clone your voice + manage beat/voice samples"
                   : "Save vocal & beat ideas · clone voice on Mogul"
               }
               onPress={() => router.push("/profile/voice")}
-              badge={tier.tier === "Mogul" ? undefined : "Mogul"}
+              badge={isMogul ? undefined : "Mogul"}
             />
             {isAdmin ? (
               <>
-                <Divider />
+                <GlassDivider />
                 <ListRow
                   icon="shield"
                   label="Releases QC"
@@ -338,23 +341,14 @@ export default function ProfileScreen() {
                 />
               </>
             ) : null}
-          </View>
+          </GlassCard>
         </View>
 
-        {/* Billing — only shown to subscribed (paid) users */}
+        {/* ── Billing (paid users only) ──────────────────────────────── */}
         {tier.tier !== "Free" ? (
           <View style={styles.section}>
             <SectionHeader title="Billing" />
-            <View
-              style={[
-                styles.list,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  borderRadius: colors.radius,
-                },
-              ]}
-            >
+            <GlassCard tone="default" padding={0} radius={colors.radius} noBlur>
               <ListRow
                 icon="credit-card"
                 label="Payment method"
@@ -362,51 +356,42 @@ export default function ProfileScreen() {
                 onPress={() => router.push("/subscription")}
                 actionLabel="Manage"
               />
-              <Divider />
+              <GlassDivider />
               <ListRow
                 icon="zap"
                 label="Usage this month"
                 caption={`${tier.tier} plan · quota resets monthly`}
                 onPress={() => router.push("/subscription")}
               />
-              <Divider />
+              <GlassDivider />
               <ListRow
                 icon="refresh-cw"
                 label="Change or cancel plan"
                 caption="Switch tiers or cancel your subscription"
                 onPress={() => router.push("/subscription")}
               />
-            </View>
+            </GlassCard>
           </View>
         ) : null}
 
-        {/* Career section */}
+        {/* ── Grow your career ─────────────────────────────────────────── */}
         <View style={styles.section}>
           <SectionHeader title="Grow your career" />
-          <View
-            style={[
-              styles.list,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                borderRadius: colors.radius,
-              },
-            ]}
-          >
+          <GlassCard tone="default" padding={0} radius={colors.radius} noBlur>
             <ListRow
               icon="users"
               label="Invite collaborators"
               caption="Share splits with producers, writers & features"
               onPress={onInviteCollaborators}
             />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="bar-chart-2"
               label="Analytics deep-dive"
               caption="Listener demographics, cities, retention"
               onPress={onAnalytics}
             />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="briefcase"
               label="Sync licensing marketplace"
@@ -414,7 +399,7 @@ export default function ProfileScreen() {
               badge="Mogul"
               onPress={onSyncMarketplace}
             />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="trending-up"
               label="PR Manager — Mogul Dashboard"
@@ -422,36 +407,27 @@ export default function ProfileScreen() {
               badge="Mogul"
               onPress={() => router.push("/mogul")}
             />
-          </View>
+          </GlassCard>
         </View>
 
-        {/* Support */}
+        {/* ── Support ──────────────────────────────────────────────────── */}
         <View style={styles.section}>
           <SectionHeader title="Support" />
-          <View
-            style={[
-              styles.list,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                borderRadius: colors.radius,
-              },
-            ]}
-          >
+          <GlassCard tone="default" padding={0} radius={colors.radius} noBlur>
             <ListRow icon="help-circle" label="Help center" onPress={onHelpCenter} />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="message-circle"
               label="Contact support"
               onPress={onContactSupport}
             />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="file-text"
               label="Terms & royalty policy"
               onPress={onTerms}
             />
-            <Divider />
+            <GlassDivider />
             <ListRow
               icon="log-out"
               label="Sign out"
@@ -459,7 +435,7 @@ export default function ProfileScreen() {
               onPress={onSignOut}
               statusColor="#f87171"
             />
-          </View>
+          </GlassCard>
         </View>
 
         <Text style={[styles.footer, { color: colors.mutedForeground }]}>
@@ -495,7 +471,10 @@ function ListRow({
   const [on, setOn] = React.useState(!!defaultOn);
 
   return (
-    <Pressable onPress={onPress} style={styles.row}>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+    >
       <View
         style={[
           styles.rowIcon,
@@ -546,68 +525,82 @@ function ListRow({
   );
 }
 
-function Divider() {
+function GlassDivider() {
   const colors = useColors();
   return (
-    <View style={{ height: 1, backgroundColor: colors.border, marginLeft: 60 }} />
+    <View
+      style={{
+        height: 1,
+        backgroundColor: colors.glassBorder,
+        marginLeft: 60,
+        marginRight: 0,
+      }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { paddingHorizontal: 20, gap: 24 },
+  scroll: { paddingHorizontal: 20, gap: 16 },
   identity: {
-    padding: 24,
+    padding: 28,
     alignItems: "center",
-    shadowColor: "#ff2d92",
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.4,
-    shadowRadius: 24,
+    overflow: "hidden",
+    shadowColor: "#ff1a85",
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.5,
+    shadowRadius: 32,
   },
   avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: "rgba(255,255,255,0.2)",
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: "rgba(255,255,255,0.15)",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.4)",
+    borderWidth: 2.5,
+    borderColor: "rgba(255,255,255,0.35)",
+    shadowColor: "#ff1a85",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.6,
+    shadowRadius: 20,
   },
   avatarText: {
     fontFamily: "Inter_700Bold",
-    fontSize: 28,
+    fontSize: 30,
     color: "white",
   },
   identityName: {
     fontFamily: "Inter_700Bold",
-    fontSize: 24,
+    fontSize: 26,
     color: "white",
-    marginTop: 14,
-    letterSpacing: -0.4,
+    marginTop: 16,
+    letterSpacing: -0.6,
   },
   identityCity: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
-    color: "rgba(255,255,255,0.85)",
+    color: "rgba(255,255,255,0.80)",
     marginTop: 4,
   },
   identityBio: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
-    color: "rgba(255,255,255,0.85)",
-    marginTop: 10,
+    color: "rgba(255,255,255,0.75)",
+    marginTop: 12,
     textAlign: "center",
     maxWidth: 280,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   identityStats: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 18,
-    backgroundColor: "rgba(0,0,0,0.25)",
-    borderRadius: 14,
-    paddingVertical: 12,
+    marginTop: 20,
+    backgroundColor: "rgba(0,0,0,0.28)",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.14)",
+    paddingVertical: 14,
     paddingHorizontal: 16,
     alignSelf: "stretch",
   },
@@ -628,39 +621,38 @@ const styles = StyleSheet.create({
     height: 28,
     backgroundColor: "rgba(255,255,255,0.2)",
   },
-  subCard: {
+  subRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    padding: 16,
-    borderWidth: 1,
   },
   subBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
   },
   subTier: {
     fontFamily: "Inter_700Bold",
-    fontSize: 16,
+    fontSize: 17,
+    letterSpacing: -0.3,
   },
   subDesc: {
     fontFamily: "Inter_500Medium",
     fontSize: 12,
-    marginTop: 2,
+    marginTop: 3,
   },
   section: { gap: 8 },
-  list: {
-    borderWidth: 1,
-    overflow: "hidden",
-  },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
-    padding: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   rowIcon: {
     width: 32,
@@ -702,5 +694,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     textAlign: "center",
     marginTop: 8,
+    marginBottom: 8,
   },
 });

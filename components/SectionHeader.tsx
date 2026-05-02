@@ -1,5 +1,10 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 
 import { useColors } from "@/hooks/useColors";
 
@@ -10,31 +15,33 @@ interface SectionHeaderProps {
   onAction?: () => void;
 }
 
-export function SectionHeader({
-  title,
-  caption,
-  actionLabel,
-  onAction,
-}: SectionHeaderProps) {
+export function SectionHeader({ title, caption, actionLabel, onAction }: SectionHeaderProps) {
   const colors = useColors();
+  const scale = useSharedValue(1);
+  const aStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
   return (
     <View style={styles.row}>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.title, { color: colors.foreground }]}>
-          {title}
-        </Text>
+        <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
         {caption ? (
-          <Text style={[styles.caption, { color: colors.mutedForeground }]}>
-            {caption}
-          </Text>
+          <Text style={[styles.caption, { color: colors.mutedForeground }]}>{caption}</Text>
         ) : null}
       </View>
       {actionLabel && onAction ? (
-        <Pressable onPress={onAction}>
-          <Text style={[styles.action, { color: colors.primary }]}>
-            {actionLabel}
-          </Text>
-        </Pressable>
+        <Animated.View style={aStyle}>
+          <Pressable
+            onPress={onAction}
+            onPressIn={() => { scale.value = withSpring(0.93); }}
+            onPressOut={() => { scale.value = withSpring(1); }}
+            style={[
+              styles.actionBtn,
+              { backgroundColor: colors.glassFill, borderColor: colors.glassBorder },
+            ]}
+          >
+            <Text style={[styles.action, { color: colors.primary }]}>{actionLabel}</Text>
+          </Pressable>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -43,22 +50,26 @@ export function SectionHeader({
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 14,
   },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 20,
-    letterSpacing: -0.3,
+    letterSpacing: -0.5,
   },
   caption: {
     fontFamily: "Inter_500Medium",
-    fontSize: 13,
+    fontSize: 12,
     marginTop: 2,
+    letterSpacing: 0.1,
   },
-  action: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 13,
+  actionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
   },
+  action: { fontFamily: "Inter_600SemiBold", fontSize: 12 },
 });

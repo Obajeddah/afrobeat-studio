@@ -11,6 +11,11 @@ import {
   View,
   ViewStyle,
 } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 
 import { useColors } from "@/hooks/useColors";
 
@@ -20,8 +25,8 @@ interface PrimaryButtonProps {
   icon?: keyof typeof Feather.glyphMap;
   loading?: boolean;
   disabled?: boolean;
-  variant?: "primary" | "gold" | "ghost" | "outline";
-  size?: "md" | "lg";
+  variant?: "primary" | "gold" | "ghost" | "outline" | "glass";
+  size?: "sm" | "md" | "lg";
   style?: ViewStyle;
 }
 
@@ -36,20 +41,26 @@ export function PrimaryButton({
   style,
 }: PrimaryButtonProps) {
   const colors = useColors();
+  const scale = useSharedValue(1);
 
-  const heightPad = size === "lg" ? 18 : 14;
-  const fontSize = size === "lg" ? 16 : 15;
+  const heightPad = size === "lg" ? 19 : size === "sm" ? 10 : 14;
+  const fontSize = size === "lg" ? 17 : size === "sm" ? 13 : 15;
 
-  const handlePress = () => {
+  const handlePressIn = () => {
+    scale.value = withSpring(0.96, { damping: 16, stiffness: 350 });
+  };
+  const handlePressOut = () => {
+    scale.value = withSpring(1, { damping: 16, stiffness: 350 });
     if (Platform.OS !== "web") {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
     onPress();
   };
 
-  // LinearGradient requires a readonly tuple of at least 2 ColorValues, not
-  // a plain string[]. Build each branch as a `const`-asserted tuple so the
-  // ternary's inferred type satisfies the prop signature.
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
   const gradientColors =
     variant === "gold"
       ? ([colors.goldGradientStart, colors.goldGradientEnd] as const)
@@ -57,159 +68,174 @@ export function PrimaryButton({
 
   if (variant === "ghost") {
     return (
-      <Pressable
-        onPress={handlePress}
-        disabled={disabled || loading}
-        style={({ pressed }) => [
-          {
-            paddingVertical: heightPad,
-            paddingHorizontal: 18,
-            opacity: pressed ? 0.6 : disabled ? 0.4 : 1,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 8,
-          },
-          style,
-        ]}
-      >
-        {icon ? <Feather name={icon} size={16} color={colors.primary} /> : null}
-        <Text
-          style={{
-            fontFamily: "Inter_600SemiBold",
-            fontSize,
-            color: colors.primary,
-          }}
+      <Animated.View style={animatedStyle}>
+        <Pressable
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          disabled={disabled || loading}
+          style={({ pressed }) => [
+            {
+              paddingVertical: heightPad,
+              paddingHorizontal: 18,
+              opacity: pressed ? 0.6 : disabled ? 0.4 : 1,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+            },
+            style,
+          ]}
         >
-          {label}
-        </Text>
-      </Pressable>
+          {icon ? <Feather name={icon} size={16} color={colors.primary} /> : null}
+          <Text style={{ fontFamily: "Inter_600SemiBold", fontSize, color: colors.primary }}>
+            {label}
+          </Text>
+        </Pressable>
+      </Animated.View>
     );
   }
 
   if (variant === "outline") {
     return (
-      <Pressable
-        onPress={handlePress}
-        disabled={disabled || loading}
-        style={({ pressed }) => [
-          {
-            paddingVertical: heightPad,
-            paddingHorizontal: 22,
-            borderRadius: 999,
-            borderWidth: 1.5,
-            borderColor: colors.border,
-            backgroundColor: "transparent",
-            opacity: pressed ? 0.7 : disabled ? 0.4 : 1,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 10,
-          },
-          style,
-        ]}
-      >
-        {icon ? <Feather name={icon} size={16} color={colors.foreground} /> : null}
-        <Text
-          style={{
-            fontFamily: "Inter_600SemiBold",
-            fontSize,
-            color: colors.foreground,
-          }}
+      <Animated.View style={animatedStyle}>
+        <Pressable
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          disabled={disabled || loading}
+          style={({ pressed }) => [
+            {
+              paddingVertical: heightPad,
+              paddingHorizontal: 22,
+              borderRadius: 999,
+              borderWidth: 1.5,
+              borderColor: colors.glassBorderStrong,
+              backgroundColor: colors.glassFill,
+              opacity: pressed ? 0.7 : disabled ? 0.4 : 1,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 10,
+            },
+            style,
+          ]}
         >
-          {label}
-        </Text>
-      </Pressable>
+          {icon ? <Feather name={icon} size={16} color={colors.foreground} /> : null}
+          <Text style={{ fontFamily: "Inter_600SemiBold", fontSize, color: colors.foreground }}>
+            {label}
+          </Text>
+        </Pressable>
+      </Animated.View>
     );
   }
 
-  return (
-    <Pressable
-      onPress={handlePress}
-      disabled={disabled || loading}
-      style={({ pressed }) => [
-        {
-          borderRadius: 999,
-          overflow: "hidden",
-          opacity: pressed ? 0.85 : disabled ? 0.5 : 1,
-          shadowColor: variant === "gold" ? colors.accent : colors.primary,
-          shadowOffset: { width: 0, height: 6 },
-          shadowOpacity: 0.4,
-          shadowRadius: 14,
-        },
-        style,
-      ]}
-    >
-      <LinearGradient
-        colors={gradientColors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{
-          paddingVertical: heightPad,
-          paddingHorizontal: 22,
-        }}
-      >
-        {/* Inner gloss highlight: top-edge sheen for the "lit glass" feel. */}
-        <LinearGradient
-          colors={["rgba(255,255,255,0.32)", "rgba(255,255,255,0)"] as const}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
+  if (variant === "glass") {
+    return (
+      <Animated.View style={[animatedStyle, { borderRadius: 999 }, style]}>
+        <Pressable
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          disabled={disabled || loading}
           style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            pointerEvents: "none",
-          }}
-        />
-        <View
-          style={{
+            paddingVertical: heightPad,
+            paddingHorizontal: 22,
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: colors.glassBorderStrong,
+            backgroundColor: colors.glassFillStrong,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
             gap: 10,
+            opacity: disabled ? 0.4 : 1,
           }}
         >
           {loading ? (
-            <ActivityIndicator
-              color={
-                variant === "gold"
-                  ? colors.accentForeground
-                  : colors.primaryForeground
-              }
-            />
+            <ActivityIndicator color={colors.foreground} />
           ) : (
             <>
-              {icon ? (
-                <Feather
-                  name={icon}
-                  size={16}
-                  color={
-                    variant === "gold"
-                      ? colors.accentForeground
-                      : colors.primaryForeground
-                  }
-                />
-              ) : null}
-              <Text
-                style={{
-                  fontFamily: "Inter_700Bold",
-                  fontSize,
-                  color:
-                    variant === "gold"
-                      ? colors.accentForeground
-                      : colors.primaryForeground,
-                  letterSpacing: 0.3,
-                }}
-              >
+              {icon ? <Feather name={icon} size={16} color={colors.foreground} /> : null}
+              <Text style={{ fontFamily: "Inter_600SemiBold", fontSize, color: colors.foreground }}>
                 {label}
               </Text>
             </>
           )}
-        </View>
-      </LinearGradient>
-    </Pressable>
+        </Pressable>
+      </Animated.View>
+    );
+  }
+
+  const shadowColor = variant === "gold" ? colors.accent : colors.primary;
+
+  return (
+    <Animated.View
+      style={[
+        animatedStyle,
+        {
+          borderRadius: 999,
+          overflow: "hidden",
+          shadowColor,
+          shadowOffset: { width: 0, height: 8 },
+          shadowOpacity: disabled ? 0 : 0.5,
+          shadowRadius: 20,
+          elevation: 14,
+        },
+        style,
+      ]}
+    >
+      <Pressable
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        disabled={disabled || loading}
+        style={{ opacity: disabled ? 0.45 : 1 }}
+      >
+        <LinearGradient
+          colors={gradientColors}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={{ paddingVertical: heightPad, paddingHorizontal: 22 }}
+        >
+          {/* Gloss sweep */}
+          <LinearGradient
+            colors={["rgba(255,255,255,0.36)", "rgba(255,255,255,0)"] as const}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: "50%",
+              pointerEvents: "none",
+            }}
+          />
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}>
+            {loading ? (
+              <ActivityIndicator color={variant === "gold" ? colors.accentForeground : colors.primaryForeground} />
+            ) : (
+              <>
+                {icon ? (
+                  <Feather
+                    name={icon}
+                    size={size === "lg" ? 18 : 16}
+                    color={variant === "gold" ? colors.accentForeground : colors.primaryForeground}
+                  />
+                ) : null}
+                <Text
+                  style={{
+                    fontFamily: "Inter_700Bold",
+                    fontSize,
+                    color: variant === "gold" ? colors.accentForeground : colors.primaryForeground,
+                    letterSpacing: 0.2,
+                  }}
+                >
+                  {label}
+                </Text>
+              </>
+            )}
+          </View>
+        </LinearGradient>
+      </Pressable>
+    </Animated.View>
   );
 }
 

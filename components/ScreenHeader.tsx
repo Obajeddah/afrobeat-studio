@@ -1,8 +1,14 @@
 import { Feather } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import React from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 
 import { useColors } from "@/hooks/useColors";
 
@@ -12,6 +18,8 @@ interface ScreenHeaderProps {
   showBack?: boolean;
   rightLabel?: string;
   onRightPress?: () => void;
+  /** Use a gradient text treatment on the title */
+  gradient?: boolean;
 }
 
 export function ScreenHeader({
@@ -20,56 +28,83 @@ export function ScreenHeader({
   showBack,
   rightLabel,
   onRightPress,
+  gradient = false,
 }: ScreenHeaderProps) {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === "web";
   const topPad = isWeb ? Math.max(insets.top, 67) : insets.top;
+  const backScale = useSharedValue(1);
+
+  const backAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: backScale.value }] }));
 
   return (
     <View
       style={[
         styles.wrap,
-        {
-          paddingTop: topPad + 8,
-          // Transparent so the AuroraBackground shows through.
-          backgroundColor: "transparent",
-        },
+        { paddingTop: topPad + 10, backgroundColor: "transparent" },
       ]}
     >
       <View style={styles.row}>
         {showBack ? (
+          <Animated.View style={backAnimStyle}>
+            <Pressable
+              onPress={() => router.back()}
+              onPressIn={() => { backScale.value = withSpring(0.9); }}
+              onPressOut={() => { backScale.value = withSpring(1); }}
+              hitSlop={14}
+              style={[
+                styles.iconBtn,
+                {
+                  backgroundColor: colors.glassFillStrong,
+                  borderWidth: 1,
+                  borderColor: colors.glassBorderStrong,
+                  shadowColor: colors.glowViolet,
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.5,
+                  shadowRadius: 12,
+                },
+              ]}
+            >
+              <Feather name="chevron-left" size={22} color={colors.foreground} />
+            </Pressable>
+          </Animated.View>
+        ) : null}
+        <View style={{ flex: 1 }}>
+          {gradient ? (
+            <LinearGradient
+              colors={[colors.gradientStart, colors.gradientMid, colors.auroraCyan] as const}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ borderRadius: 4 }}
+            >
+              <Text
+                style={[styles.title, { color: "transparent" }]}
+                // On web we can use background-clip; on native we overlay transparent text
+              >
+                {title}
+              </Text>
+            </LinearGradient>
+          ) : (
+            <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
+          )}
+          {subtitle ? (
+            <Text style={[styles.sub, { color: colors.mutedForeground }]}>{subtitle}</Text>
+          ) : null}
+        </View>
+        {rightLabel && onRightPress ? (
           <Pressable
-            onPress={() => router.back()}
-            hitSlop={12}
+            onPress={onRightPress}
             style={[
-              styles.iconBtn,
+              styles.rightBtn,
               {
                 backgroundColor: colors.glassFill,
-                borderWidth: 1,
                 borderColor: colors.glassBorder,
               },
             ]}
           >
-            <Feather name="chevron-left" size={22} color={colors.foreground} />
-          </Pressable>
-        ) : null}
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: colors.foreground }]}>
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text style={[styles.sub, { color: colors.mutedForeground }]}>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-        {rightLabel && onRightPress ? (
-          <Pressable onPress={onRightPress}>
-            <Text style={[styles.right, { color: colors.primary }]}>
-              {rightLabel}
-            </Text>
+            <Text style={[styles.right, { color: colors.primary }]}>{rightLabel}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -78,34 +113,31 @@ export function ScreenHeader({
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
+  wrap: { paddingHorizontal: 20, paddingBottom: 14 },
+  row: { flexDirection: "row", alignItems: "center", gap: 14 },
   iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
   },
   title: {
     fontFamily: "Inter_700Bold",
-    fontSize: 24,
-    letterSpacing: -0.5,
+    fontSize: 26,
+    letterSpacing: -0.8,
   },
   sub: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
-    marginTop: 2,
+    marginTop: 3,
+    letterSpacing: 0.1,
   },
-  right: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 14,
+  rightBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
   },
+  right: { fontFamily: "Inter_600SemiBold", fontSize: 13 },
 });

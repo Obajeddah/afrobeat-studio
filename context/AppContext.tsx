@@ -38,6 +38,7 @@ import {
   deleteMyTrack,
   getAdminMe,
   getEarnings,
+  getMe,
   getSocials,
   listBankAccounts,
   listMyTracks,
@@ -279,13 +280,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         })(),
       ]);
-      // Probe admin status from the server. The QC nav row only renders
-      // when the signed-in Clerk user is flagged as admin server-side.
+      // Probe admin status + authoritative tier from the server.
       const gen = userGenRef.current;
       try {
-        const ok = await getAdminMe();
-        if (gen !== userGenRef.current) return; // user switched mid-flight
+        const [ok, me] = await Promise.all([getAdminMe(), getMe()]);
+        if (gen !== userGenRef.current) return;
         setIsAdmin(ok);
+        // Sync tier from DB — server is the source of truth.
+        setSubscription((prev) => {
+          const next: Subscription = {
+            ...prev,
+            tier: me.tier as import("@/lib/types").SubscriptionTier,
+            renewsAt: me.tier === "Free" ? null : (prev.renewsAt ?? Date.now() + 1000 * 60 * 60 * 24 * 30),
+          };
+          void import("@/lib/storage").then(({ saveSubscription }) => saveSubscription(next));
+          return next;
+        });
       } catch {
         if (gen !== userGenRef.current) return;
         setIsAdmin(false);

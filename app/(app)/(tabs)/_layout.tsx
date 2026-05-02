@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
+import { LinearGradient } from "expo-linear-gradient";
 import { Tabs } from "expo-router";
 import { Icon, Label, NativeTabs } from "expo-router/unstable-native-tabs";
 import { SymbolView } from "expo-symbols";
@@ -53,42 +54,61 @@ function ClassicTabLayout() {
         tabBarLabelStyle: {
           fontFamily: "Inter_600SemiBold",
           fontSize: 10,
-          marginTop: 2,
+          marginTop: 1,
+          letterSpacing: 0.3,
         },
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: isIOS ? "transparent" : colors.background,
-          borderTopWidth: isWeb ? 1 : 0.5,
-          borderTopColor: colors.border,
+          backgroundColor: "transparent",
+          borderTopWidth: 0,
           elevation: 0,
           ...(isWeb ? { height: 84 } : {}),
         },
-        tabBarBackground: () =>
-          isIOS ? (
-            <BlurView
-              intensity={80}
-              tint={isDark ? "dark" : "dark"}
-              style={StyleSheet.absoluteFill}
+        tabBarBackground: () => (
+          <View style={StyleSheet.absoluteFill}>
+            {isIOS ? (
+              <BlurView
+                intensity={90}
+                tint="dark"
+                style={StyleSheet.absoluteFill}
+              />
+            ) : (
+              <View
+                style={[
+                  StyleSheet.absoluteFill,
+                  { backgroundColor: "rgba(4,0,16,0.88)" },
+                ]}
+              />
+            )}
+            {/* Top hairline — iridescent gradient */}
+            <LinearGradient
+              colors={[colors.gradientStart, colors.gradientMid, colors.auroraCyan, colors.gradientStart]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 1,
+                opacity: 0.6,
+              }}
             />
-          ) : isWeb ? (
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { backgroundColor: colors.background },
-              ]}
-            />
-          ) : null,
+          </View>
+        ),
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) =>
+          tabBarIcon: ({ color, focused }) =>
             isIOS ? (
-              <SymbolView name="house" tintColor={color} size={24} />
+              <SymbolView name={focused ? "house.fill" : "house"} tintColor={color} size={24} />
             ) : (
-              <Feather name="home" size={22} color={color} />
+              <View style={focused ? [styles.activeIcon, { shadowColor: colors.primary }] : null}>
+                <Feather name="home" size={22} color={color} />
+              </View>
             ),
         }}
       />
@@ -96,11 +116,13 @@ function ClassicTabLayout() {
         name="studio"
         options={{
           title: "Studio",
-          tabBarIcon: ({ color }) =>
+          tabBarIcon: ({ color, focused }) =>
             isIOS ? (
               <SymbolView name="waveform" tintColor={color} size={24} />
             ) : (
-              <Feather name="zap" size={22} color={color} />
+              <View style={focused ? [styles.activeIcon, { shadowColor: colors.primary }] : null}>
+                <Feather name="zap" size={22} color={color} />
+              </View>
             ),
         }}
       />
@@ -108,11 +130,13 @@ function ClassicTabLayout() {
         name="releases"
         options={{
           title: "Releases",
-          tabBarIcon: ({ color }) =>
+          tabBarIcon: ({ color, focused }) =>
             isIOS ? (
               <SymbolView name="music.note.list" tintColor={color} size={24} />
             ) : (
-              <Feather name="disc" size={22} color={color} />
+              <View style={focused ? [styles.activeIcon, { shadowColor: colors.primary }] : null}>
+                <Feather name="disc" size={22} color={color} />
+              </View>
             ),
         }}
       />
@@ -120,15 +144,13 @@ function ClassicTabLayout() {
         name="earnings"
         options={{
           title: "Earnings",
-          tabBarIcon: ({ color }) =>
+          tabBarIcon: ({ color, focused }) =>
             isIOS ? (
-              <SymbolView
-                name="chart.line.uptrend.xyaxis"
-                tintColor={color}
-                size={24}
-              />
+              <SymbolView name="chart.line.uptrend.xyaxis" tintColor={color} size={24} />
             ) : (
-              <Feather name="trending-up" size={22} color={color} />
+              <View style={focused ? [styles.activeIcon, { shadowColor: colors.primary }] : null}>
+                <Feather name="trending-up" size={22} color={color} />
+              </View>
             ),
         }}
       />
@@ -136,11 +158,13 @@ function ClassicTabLayout() {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) =>
+          tabBarIcon: ({ color, focused }) =>
             isIOS ? (
-              <SymbolView name="person" tintColor={color} size={24} />
+              <SymbolView name={focused ? "person.fill" : "person"} tintColor={color} size={24} />
             ) : (
-              <Feather name="user" size={22} color={color} />
+              <View style={focused ? [styles.activeIcon, { shadowColor: colors.primary }] : null}>
+                <Feather name="user" size={22} color={color} />
+              </View>
             ),
         }}
       />
@@ -154,3 +178,11 @@ export default function TabLayout() {
   }
   return <ClassicTabLayout />;
 }
+
+const styles = StyleSheet.create({
+  activeIcon: {
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 8,
+  },
+});

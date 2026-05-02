@@ -1,62 +1,73 @@
 const colors = {
   light: {
-    text: "#f5f0ff",
-    tint: "#ff2d92",
+    text: "#f0eaff",
+    tint: "#ff1a85",
 
-    background: "#0a0014",
-    foreground: "#f5f0ff",
+    background: "#040010",
+    foreground: "#f0eaff",
 
-    card: "#160826",
-    cardForeground: "#f5f0ff",
-    cardElevated: "#1f0f33",
+    card: "#0e0520",
+    cardForeground: "#f0eaff",
+    cardElevated: "#160a2e",
 
-    primary: "#ff2d92",
+    primary: "#ff1a85",
     primaryForeground: "#ffffff",
 
-    secondary: "#2a1845",
-    secondaryForeground: "#f5f0ff",
+    secondary: "#1e0f38",
+    secondaryForeground: "#f0eaff",
 
-    muted: "#1a0f2e",
-    mutedForeground: "#9b86c2",
+    muted: "#100722",
+    mutedForeground: "#8b72bb",
 
-    accent: "#ffb800",
-    accentForeground: "#0a0014",
+    accent: "#ffba00",
+    accentForeground: "#040010",
 
     destructive: "#ef4444",
     destructiveForeground: "#ffffff",
 
-    success: "#22c55e",
+    success: "#00e87a",
     successForeground: "#ffffff",
 
-    border: "#2a1845",
-    input: "#1f0f33",
+    border: "#1e0f38",
+    input: "#160a2e",
 
-    gradientStart: "#ff2d92",
-    gradientMid: "#a855f7",
-    gradientEnd: "#3b0764",
+    gradientStart: "#ff1a85",
+    gradientMid: "#9333ea",
+    gradientEnd: "#1e0654",
 
-    goldGradientStart: "#ffb800",
-    goldGradientEnd: "#ff6b00",
+    goldGradientStart: "#ffba00",
+    goldGradientEnd: "#ff5500",
 
-    // ---------- Glassmorphic 2026 tokens ----------
-    // Translucent surface fills used by GlassCard/Pill/Header.
-    // Layered over the AuroraBackground for the "alive" feel.
-    glassFill: "rgba(255, 255, 255, 0.06)",
-    glassFillStrong: "rgba(255, 255, 255, 0.11)",
-    glassFillSubtle: "rgba(255, 255, 255, 0.035)",
-    // Hairline border simulates a frosted glass edge picking up light.
-    glassBorder: "rgba(255, 255, 255, 0.14)",
+    // ---------- Glassmorphic 2027 tokens ----------
+    glassFill: "rgba(255, 255, 255, 0.055)",
+    glassFillStrong: "rgba(255, 255, 255, 0.10)",
+    glassFillSubtle: "rgba(255, 255, 255, 0.028)",
+    glassFillXStrong: "rgba(255, 255, 255, 0.16)",
+
+    // Hairline borders — now with iridescent tint options
+    glassBorder: "rgba(255, 255, 255, 0.12)",
     glassBorderStrong: "rgba(255, 255, 255, 0.22)",
-    // Inner gloss highlight (top-left → transparent) — sells the "glass" depth.
-    glassHighlight: "rgba(255, 255, 255, 0.28)",
-    glassShadow: "rgba(0, 0, 0, 0.45)",
-    // Aurora background blob colors. Soft, saturated, drift slowly.
-    auroraPink: "#ff2d92",
-    auroraViolet: "#7c3aed",
-    auroraCyan: "#1ee3cf",
-    auroraDeep: "#0a0014",
+    glassBorderAccent: "rgba(255, 26, 133, 0.35)",
+
+    // Inner gloss & shadow
+    glassHighlight: "rgba(255, 255, 255, 0.30)",
+    glassHighlightStrong: "rgba(255, 255, 255, 0.44)",
+    glassShadow: "rgba(0, 0, 0, 0.55)",
+
+    // Aurora blob colors — richer, more saturated for 2027
+    auroraPink: "#ff0070",
+    auroraViolet: "#6d22e8",
+    auroraCyan: "#00ffe0",
+    auroraGold: "#ff8800",
+    auroraDeep: "#040010",
+
+    // Neon glow helpers
+    glowPink: "rgba(255, 26, 133, 0.45)",
+    glowGold: "rgba(255, 186, 0, 0.40)",
+    glowCyan: "rgba(0, 255, 224, 0.30)",
+    glowViolet: "rgba(147, 51, 234, 0.40)",
   },
-  radius: 16,
+  radius: 20,
 };
 
 export default colors;
