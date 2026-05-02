@@ -127,10 +127,6 @@ const styles = StyleSheet.create({
     fontSize: 26,
     letterSpacing: -0.8,
     color: "#ffffff",
-    ...Platform.select({
-      web: { textShadow: "-1px -1px 0 rgba(255,26,133,0.55), 1px -1px 0 rgba(255,26,133,0.55), -1px 1px 0 rgba(255,26,133,0.55), 1px 1px 0 rgba(255,26,133,0.55)" } as object,
-      default: { textShadowColor: "rgba(255,26,133,0.7)", textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 6 },
-    }),
   },
   sub: {
     fontFamily: "Inter_500Medium",

@@ -1,5 +1,5 @@
 import React from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -59,10 +59,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     letterSpacing: -0.5,
     color: "#ffffff",
-    ...Platform.select({
-      web: { textShadow: "-1px -1px 0 rgba(255,26,133,0.55), 1px -1px 0 rgba(255,26,133,0.55), -1px 1px 0 rgba(255,26,133,0.55), 1px 1px 0 rgba(255,26,133,0.55)" } as object,
-      default: { textShadowColor: "rgba(255,26,133,0.7)", textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 6 },
-    }),
   },
   caption: {
     fontFamily: "Inter_500Medium",
