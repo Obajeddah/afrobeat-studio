@@ -18,7 +18,10 @@ interface ScreenHeaderProps {
   showBack?: boolean;
   rightLabel?: string;
   onRightPress?: () => void;
+  /** Renders title text over an iridescent gradient background pill. */
   gradient?: boolean;
+  /** Renders a thin neon gradient accent line below the title. */
+  accentLine?: boolean;
 }
 
 export function ScreenHeader({
@@ -28,6 +31,7 @@ export function ScreenHeader({
   rightLabel,
   onRightPress,
   gradient = false,
+  accentLine = false,
 }: ScreenHeaderProps) {
   const colors = useColors();
   const router = useRouter();
@@ -37,6 +41,8 @@ export function ScreenHeader({
   const backScale = useSharedValue(1);
   const backAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: backScale.value }] }));
 
+  const accentColors = [colors.gradientStart, colors.gradientMid, colors.auroraCyan] as const;
+
   return (
     <View style={[styles.wrap, { paddingTop: topPad + 10, backgroundColor: "transparent" }]}>
       <View style={styles.row}>
@@ -44,8 +50,8 @@ export function ScreenHeader({
           <Animated.View style={backAnimStyle}>
             <Pressable
               onPress={() => router.back()}
-              onPressIn={() => { backScale.value = withSpring(0.9); }}
-              onPressOut={() => { backScale.value = withSpring(1); }}
+              onPressIn={() => { backScale.value = withSpring(0.88, { damping: 14, stiffness: 340 }); }}
+              onPressOut={() => { backScale.value = withSpring(1, { damping: 14, stiffness: 340 }); }}
               hitSlop={14}
               style={[
                 styles.iconBtn,
@@ -53,6 +59,10 @@ export function ScreenHeader({
                   backgroundColor: colors.glassFillStrong,
                   borderWidth: 1,
                   borderColor: colors.glassBorderStrong,
+                  shadowColor: colors.glowViolet,
+                  shadowOffset: { width: 0, height: 4 },
+                  shadowOpacity: 0.6,
+                  shadowRadius: 10,
                 },
               ]}
             >
@@ -60,27 +70,44 @@ export function ScreenHeader({
             </Pressable>
           </Animated.View>
         ) : null}
+
         <View style={{ flex: 1 }}>
           {gradient ? (
             <LinearGradient
-              colors={[colors.gradientStart, colors.gradientMid, colors.auroraCyan] as const}
+              colors={accentColors}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
-              style={{ borderRadius: 4, alignSelf: "flex-start" }}
+              style={{ borderRadius: 6, alignSelf: "flex-start" }}
             >
-              <Text style={[styles.title, { color: "#ffffff", paddingHorizontal: 4 }]}>{title}</Text>
+              <Text style={[styles.title, { color: "#ffffff", paddingHorizontal: 6 }]}>
+                {title}
+              </Text>
             </LinearGradient>
           ) : (
             <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
           )}
+
+          {accentLine && !gradient ? (
+            <LinearGradient
+              colors={accentColors}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.accentLine}
+            />
+          ) : null}
+
           {subtitle ? (
             <Text style={[styles.sub, { color: colors.mutedForeground }]}>{subtitle}</Text>
           ) : null}
         </View>
+
         {rightLabel && onRightPress ? (
           <Pressable
             onPress={onRightPress}
-            style={[styles.rightBtn, { backgroundColor: colors.glassFill, borderColor: colors.glassBorder }]}
+            style={[
+              styles.rightBtn,
+              { backgroundColor: colors.glassFillStrong, borderColor: colors.glassBorderStrong },
+            ]}
           >
             <Text style={[styles.right, { color: colors.primary }]}>{rightLabel}</Text>
           </Pressable>
@@ -94,9 +121,9 @@ const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 20, paddingBottom: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 14 },
   iconBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -104,6 +131,12 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     fontSize: 26,
     letterSpacing: -0.8,
+  },
+  accentLine: {
+    height: 2.5,
+    borderRadius: 2,
+    marginTop: 5,
+    width: 40,
   },
   sub: {
     fontFamily: "Inter_500Medium",

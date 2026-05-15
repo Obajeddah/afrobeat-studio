@@ -35,20 +35,10 @@ export function TrackRow({ track, showStats = true }: TrackRowProps) {
   }[track.status];
 
   const onPressIn = () => {
-    Animated.spring(scale, {
-      toValue: 0.98,
-      useNativeDriver: true,
-      speed: 30,
-      bounciness: 0,
-    }).start();
+    Animated.spring(scale, { toValue: 0.98, useNativeDriver: true, speed: 30, bounciness: 0 }).start();
   };
   const onPressOut = () => {
-    Animated.spring(scale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 20,
-      bounciness: 6,
-    }).start();
+    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 6 }).start();
   };
 
   return (
@@ -58,15 +48,31 @@ export function TrackRow({ track, showStats = true }: TrackRowProps) {
         onPressIn={onPressIn}
         onPressOut={onPressOut}
       >
-        <GlassCard padding={12} noBlur>
+        <GlassCard padding={0} noBlur>
           <View style={styles.row}>
-            <Cover index={track.coverIndex} size={56} />
-            <View style={styles.info}>
+            {/* Status accent strip on the left */}
+            <View
+              style={[
+                styles.statusStrip,
+                {
+                  backgroundColor: statusColor,
+                  shadowColor: statusColor,
+                  shadowOpacity: 0.8,
+                  shadowRadius: 6,
+                  shadowOffset: { width: 0, height: 0 },
+                },
+              ]}
+            />
+
+            {/* Cover art */}
+            <View style={{ paddingVertical: 12, paddingLeft: 12 }}>
+              <Cover index={track.coverIndex} size={54} />
+            </View>
+
+            {/* Info */}
+            <View style={[styles.info, { paddingVertical: 12 }]}>
               <View style={styles.titleRow}>
-                <Text
-                  style={[styles.title, { color: colors.foreground }]}
-                  numberOfLines={1}
-                >
+                <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>
                   {track.title}
                 </Text>
                 <View
@@ -75,8 +81,8 @@ export function TrackRow({ track, showStats = true }: TrackRowProps) {
                     {
                       backgroundColor: statusColor,
                       shadowColor: statusColor,
-                      shadowOpacity: 0.7,
-                      shadowRadius: 4,
+                      shadowOpacity: 0.9,
+                      shadowRadius: 5,
                     },
                   ]}
                 />
@@ -89,35 +95,25 @@ export function TrackRow({ track, showStats = true }: TrackRowProps) {
               {showStats ? (
                 <View style={styles.statsRow}>
                   <View style={styles.stat}>
-                    <Feather
-                      name="play"
-                      size={11}
-                      color={colors.mutedForeground}
-                    />
-                    <Text
-                      style={[
-                        styles.statText,
-                        { color: colors.mutedForeground },
-                      ]}
-                    >
+                    <Feather name="play" size={11} color={colors.mutedForeground} />
+                    <Text style={[styles.statText, { color: colors.mutedForeground }]}>
                       {formatPlays(track.plays)}
                     </Text>
                   </View>
-                  <Text style={[styles.statText, { color: statusColor }]}>
-                    {statusLabel}
-                  </Text>
-                  <Text
-                    style={[styles.statText, { color: colors.mutedForeground }]}
-                  >
+                  <Text style={[styles.statText, { color: statusColor }]}>{statusLabel}</Text>
+                  <Text style={[styles.statText, { color: colors.mutedForeground }]}>
                     {timeAgo(track.createdAt)}
                   </Text>
                 </View>
               ) : null}
             </View>
+
+            {/* Chevron */}
             <Feather
               name="chevron-right"
               size={18}
               color={colors.mutedForeground}
+              style={{ marginRight: 12 }}
             />
           </View>
         </GlassCard>
@@ -132,6 +128,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
+  statusStrip: {
+    width: 3,
+    alignSelf: "stretch",
+    borderTopLeftRadius: 3,
+    borderBottomLeftRadius: 3,
+    minHeight: 78,
+  },
   info: {
     flex: 1,
     gap: 4,
@@ -145,6 +148,7 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     fontSize: 15,
     flexShrink: 1,
+    letterSpacing: -0.2,
   },
   statusDot: {
     width: 6,

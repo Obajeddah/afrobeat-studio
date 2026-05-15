@@ -9,6 +9,11 @@ import {
   View,
   ViewStyle,
 } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 
 import { useColors } from "@/hooks/useColors";
 
@@ -16,34 +21,32 @@ interface GlassCardProps {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   intensity?: number;
-  tone?: "subtle" | "default" | "strong";
+  tone?: "subtle" | "default" | "strong" | "xstrong";
   padding?: number;
   radius?: number;
   glow?: boolean;
+  glowColor?: string;
   onPress?: () => void;
   /**
-   * Skip the native BlurView and use a translucent fill instead.
-   *
-   * Use this for items that render many times in a list (e.g., TrackRow
-   * inside a long releases list) — running BlurView per row is expensive,
-   * especially on Android. The visual still reads as "glass" because of
-   * the inner gloss + hairline border + the global aurora drifting
-   * behind it.
+   * Renders a 1.5 px iridescent (rainbow) gradient hairline border.
+   * Ideal for hero / subscription cards.
+   */
+  iridescent?: boolean;
+  /**
+   * Skip native BlurView for list items rendered many times
+   * (e.g., TrackRow) — BlurView per-row is expensive on Android.
    */
   noBlur?: boolean;
 }
 
-/**
- * Frosted-glass surface used across the app.
- *
- * - On iOS/Android renders a real native blur via `expo-blur`.
- * - On web (and as a graceful fallback) renders a translucent fill so the
- *   underlying AuroraBackground still bleeds through.
- * - Adds an inner gloss highlight (top-left → transparent) for that
- *   "lit-from-above glass" feel and a hairline border on the outside.
- * - Optional `glow` enables a colored outer drop shadow tied to the
- *   primary brand color.
- */
+const IRIDESCENT_COLORS = [
+  "#ff2d92",
+  "#a855f7",
+  "#00e5ff",
+  "#ff8800",
+  "#ff2d92",
+] as const;
+
 export function GlassCard({
   children,
   style,
@@ -52,128 +55,137 @@ export function GlassCard({
   padding = 16,
   radius,
   glow = false,
+  glowColor,
   onPress,
+  iridescent = false,
   noBlur = false,
 }: GlassCardProps) {
   const colors = useColors();
   const useNativeBlur = Platform.OS !== "web" && !noBlur;
-
-  const fill =
-    tone === "strong"
-      ? colors.glassFillStrong
-      : tone === "subtle"
-        ? colors.glassFillSubtle
-        : colors.glassFill;
-  const borderColor =
-    tone === "strong" ? colors.glassBorderStrong : colors.glassBorder;
   const cornerRadius = radius ?? colors.radius;
 
-  const containerStyle: StyleProp<ViewStyle> = [
-    styles.container,
-    {
-      borderRadius: cornerRadius,
-      borderColor,
-    },
-    glow && {
-      shadowColor: colors.primary,
-      shadowOffset: { width: 0, height: 10 },
-      shadowOpacity: 0.35,
-      shadowRadius: 20,
-      elevation: 12,
-    },
-    style,
-  ];
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
 
-  const innerHighlightColors = [
-    colors.glassHighlight,
-    "rgba(255,255,255,0)",
-  ] as const;
+  const onPressIn = () => {
+    if (onPress) scale.value = withSpring(0.975, { damping: 18, stiffness: 320 });
+  };
+  const onPressOut = () => {
+    if (onPress) scale.value = withSpring(1, { damping: 18, stiffness: 320 });
+  };
+
+  const fill =
+    tone === "xstrong"
+      ? colors.glassFillXStrong
+      : tone === "strong"
+        ? colors.glassFillStrong
+        : tone === "subtle"
+          ? colors.glassFillSubtle
+          : colors.glassFill;
+
+  const borderColor = iridescent
+    ? "transparent"
+    : tone === "strong" || tone === "xstrong"
+      ? colors.glassBorderStrong
+      : colors.glassBorder;
+
+  const resolvedGlowColor = glowColor ?? colors.primary;
+
+  const shadowStyle: ViewStyle = glow
+    ? {
+        shadowColor: resolvedGlowColor,
+        shadowOffset: { width: 0, height: 12 },
+        shadowOpacity: 0.45,
+        shadowRadius: 24,
+        elevation: 16,
+      }
+    : {};
+
+  const innerHighlightColors = [colors.glassHighlight, "rgba(255,255,255,0)"] as const;
 
   const inner = (
     <>
-      {/* Translucent fill so the blur picks up the aurora colors. */}
       <View
         style={[
           StyleSheet.absoluteFill,
-          {
-            backgroundColor: fill,
-            borderRadius: cornerRadius,
-            pointerEvents: "none",
-          },
+          { backgroundColor: fill, borderRadius: cornerRadius, pointerEvents: "none" },
         ]}
       />
-      {/* Inner gloss highlight gives the "lit glass" depth. */}
       <LinearGradient
         colors={innerHighlightColors}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[
           StyleSheet.absoluteFill,
-          {
-            borderRadius: cornerRadius,
-            opacity: 0.6,
-            pointerEvents: "none",
-          },
+          { borderRadius: cornerRadius, opacity: 0.55, pointerEvents: "none" },
         ]}
       />
       <View style={{ padding }}>{children}</View>
     </>
   );
 
-  const Wrapper: React.ComponentType<{
-    children: React.ReactNode;
-    style?: StyleProp<ViewStyle>;
-  }> = onPress
-    ? ({ children: c, style: s }) => (
-        <Pressable
-          onPress={onPress}
-          style={({ pressed }) => [s, pressed && { opacity: 0.85 }]}
-        >
-          {c}
-        </Pressable>
-      )
-    : ({ children: c, style: s }) => <View style={s}>{c}</View>;
-
-  if (useNativeBlur) {
-    return (
-      <Wrapper style={containerStyle}>
-        <BlurView
-          intensity={intensity}
-          tint="dark"
-          style={[
-            styles.blur,
-            { borderRadius: cornerRadius, borderColor },
-          ]}
-        >
-          {inner}
-        </BlurView>
-      </Wrapper>
-    );
-  }
-
-  // Web / fallback: solid translucent surface (still over the aurora).
-  return (
-    <Wrapper
+  // The actual surface — blur or solid fallback.
+  const surface = useNativeBlur ? (
+    <BlurView
+      intensity={intensity}
+      tint="dark"
       style={[
-        containerStyle,
-        {
-          backgroundColor: "rgba(15, 5, 28, 0.55)",
-          backdropFilter: "blur(20px)" as unknown as undefined,
-        } as ViewStyle,
+        styles.surface,
+        { borderRadius: cornerRadius, borderColor, borderWidth: StyleSheet.hairlineWidth },
+        !iridescent && { borderWidth: 1, borderColor },
+        !iridescent && shadowStyle,
       ]}
     >
       {inner}
-    </Wrapper>
+    </BlurView>
+  ) : (
+    <View
+      style={[
+        styles.surface,
+        {
+          borderRadius: cornerRadius,
+          borderColor,
+          borderWidth: 1,
+          backgroundColor: "rgba(15,5,28,0.55)",
+        } as ViewStyle,
+        !iridescent && shadowStyle,
+      ]}
+    >
+      {inner}
+    </View>
   );
+
+  // When iridescent, the gradient wrapping becomes the border shell.
+  const card = iridescent ? (
+    <LinearGradient
+      colors={IRIDESCENT_COLORS}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[{ borderRadius: cornerRadius + 2, padding: 1.5, overflow: "hidden" }, shadowStyle]}
+    >
+      {surface}
+    </LinearGradient>
+  ) : (
+    surface
+  );
+
+  if (onPress) {
+    return (
+      <Animated.View style={[animatedStyle, style]}>
+        <Pressable onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}>
+          {card}
+        </Pressable>
+      </Animated.View>
+    );
+  }
+
+  return <View style={style}>{card}</View>;
 }
 
 const styles = StyleSheet.create({
-  container: {
+  surface: {
     overflow: "hidden",
-    borderWidth: 1,
-  },
-  blur: {
-    overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth,
   },
 });

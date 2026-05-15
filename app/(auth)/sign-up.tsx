@@ -14,17 +14,25 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+import { AuroraBackground } from "@/components/AuroraBackground";
+import { useColors } from "@/hooks/useColors";
 
 export default function SignUpScreen() {
   const { signUp, errors, fetchStatus } = useSignUp();
   const router = useRouter();
+  const colors = useColors();
 
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [genericError, setGenericError] = useState<string | null>(null);
-  // Local step controls which screen to show, independent of Clerk status
   const [step, setStep] = useState<"form" | "verify">("form");
 
   const submitting = fetchStatus === "fetching";
@@ -35,6 +43,11 @@ export default function SignUpScreen() {
       signUp.unverifiedFields.includes("email_address") &&
       signUp.missingFields.length === 0);
 
+  const backScale = useSharedValue(1);
+  const backStyle = useAnimatedStyle(() => ({ transform: [{ scale: backScale.value }] }));
+  const btnScale = useSharedValue(1);
+  const btnStyle = useAnimatedStyle(() => ({ transform: [{ scale: btnScale.value }] }));
+
   const handleSubmit = async () => {
     setGenericError(null);
     try {
@@ -43,9 +56,7 @@ export default function SignUpScreen() {
       await signUp.verifications.sendEmailCode();
       setStep("verify");
     } catch (err) {
-      setGenericError(
-        err instanceof Error ? err.message : "Couldn't start sign-up.",
-      );
+      setGenericError(err instanceof Error ? err.message : "Couldn't start sign-up.");
     }
   };
 
@@ -64,9 +75,7 @@ export default function SignUpScreen() {
         setGenericError("Verification didn't complete. Try a fresh code.");
       }
     } catch (err) {
-      setGenericError(
-        err instanceof Error ? err.message : "Verification failed.",
-      );
+      setGenericError(err instanceof Error ? err.message : "Verification failed.");
     }
   };
 
@@ -76,175 +85,190 @@ export default function SignUpScreen() {
     setGenericError(null);
   };
 
+  const accentColors = [colors.gradientStart, colors.gradientMid, colors.auroraCyan] as const;
+  const btnColors = [colors.gradientStart, colors.gradientMid] as const;
+  const canSubmitForm = !!emailAddress && !!password && !submitting;
+  const canSubmitCode = code.length >= 6 && !submitting;
+
+  const inputStyle = [
+    styles.input,
+    {
+      backgroundColor: colors.glassFillStrong,
+      borderColor: colors.glassBorderStrong,
+      color: colors.foreground,
+    },
+  ];
+
+  const SubmitButton = ({
+    onPress,
+    label,
+    enabled,
+  }: { onPress: () => void; label: string; enabled: boolean }) => (
+    <Animated.View
+      style={[
+        btnStyle,
+        styles.btnWrap,
+        {
+          shadowColor: colors.glowPink,
+          shadowOffset: { width: 0, height: 10 },
+          shadowOpacity: enabled ? 1 : 0,
+          shadowRadius: 22,
+          elevation: 14,
+        },
+      ]}
+    >
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => { btnScale.value = withSpring(0.96, { damping: 16, stiffness: 350 }); }}
+        onPressOut={() => { btnScale.value = withSpring(1, { damping: 16, stiffness: 350 }); }}
+        disabled={!enabled}
+        style={[styles.primaryBtn, { opacity: enabled ? 1 : 0.45 }]}
+      >
+        <LinearGradient colors={btnColors} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />
+        <LinearGradient
+          colors={["rgba(255,255,255,0.28)", "rgba(255,255,255,0)"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={[StyleSheet.absoluteFill, { borderRadius: 16 }]}
+        />
+        {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>{label}</Text>}
+      </Pressable>
+    </Animated.View>
+  );
+
   return (
-    <View style={styles.root}>
-      <LinearGradient
-        colors={["#0a0014", "#1a0429", "#0a0014"]}
-        style={StyleSheet.absoluteFill}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      />
+    <View style={[styles.root, { backgroundColor: colors.auroraDeep }]}>
+      <AuroraBackground />
       <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1 }}
-        >
-          <ScrollView
-            contentContainerStyle={styles.scroll}
-            keyboardShouldPersistTaps="handled"
-          >
-            <Pressable
-              onPress={needsVerification ? handleChangeEmail : () => router.back()}
-              style={styles.backBtn}
-              hitSlop={12}
-            >
-              <Feather name="arrow-left" size={22} color="#fff" />
-            </Pressable>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+            {/* Back button */}
+            <Animated.View style={[backStyle, { alignSelf: "flex-start", marginBottom: 28 }]}>
+              <Pressable
+                onPress={needsVerification ? handleChangeEmail : () => router.back()}
+                onPressIn={() => { backScale.value = withSpring(0.88, { damping: 14, stiffness: 340 }); }}
+                onPressOut={() => { backScale.value = withSpring(1, { damping: 14, stiffness: 340 }); }}
+                hitSlop={12}
+                style={[
+                  styles.backBtn,
+                  {
+                    backgroundColor: colors.glassFillStrong,
+                    borderColor: colors.glassBorderStrong,
+                    shadowColor: colors.glowViolet,
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.6,
+                    shadowRadius: 10,
+                  },
+                ]}
+              >
+                <Feather name="chevron-left" size={22} color={colors.foreground} />
+              </Pressable>
+            </Animated.View>
 
             {needsVerification ? (
               <>
-                <Text style={styles.title}>Verify your email</Text>
-                <Text style={styles.subtitle}>
+                <Text style={[styles.title, { color: colors.foreground }]}>Verify your email</Text>
+                <LinearGradient colors={accentColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.accentLine} />
+                <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
                   We&apos;ve sent a 6-digit code to{" "}
-                  <Text style={{ color: "#fff" }}>{emailAddress}</Text>. Enter
-                  it below to finish creating your account.
+                  <Text style={{ color: colors.foreground }}>{emailAddress}</Text>. Enter it below.
                 </Text>
 
                 <View style={styles.form}>
-                  <Text style={styles.label}>Verification code</Text>
+                  <Text style={[styles.label, { color: colors.foreground }]}>Verification code</Text>
                   <TextInput
-                    style={styles.input}
+                    style={inputStyle}
                     value={code}
                     onChangeText={setCode}
                     keyboardType="number-pad"
                     placeholder="123456"
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.mutedForeground}
                     editable={!submitting}
                     maxLength={6}
                     autoFocus
                   />
                   {errors.fields.code ? (
-                    <Text style={styles.fieldError}>
-                      {errors.fields.code.message}
-                    </Text>
+                    <Text style={[styles.fieldError, { color: colors.destructive }]}>{errors.fields.code.message}</Text>
                   ) : null}
                   {genericError ? (
-                    <Text style={styles.fieldError}>{genericError}</Text>
+                    <Text style={[styles.fieldError, { color: colors.destructive }]}>{genericError}</Text>
                   ) : null}
 
-                  <Pressable
-                    onPress={handleVerify}
-                    disabled={code.length < 6 || submitting}
-                    style={({ pressed }) => [
-                      styles.primaryBtn,
-                      (code.length < 6 || submitting) && { opacity: 0.5 },
-                      pressed && { opacity: 0.85 },
-                    ]}
-                  >
-                    <LinearGradient
-                      colors={["#ec4899", "#a855f7"]}
-                      style={StyleSheet.absoluteFill}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                    />
-                    {submitting ? (
-                      <ActivityIndicator color="#fff" />
-                    ) : (
-                      <Text style={styles.primaryBtnText}>Verify & continue</Text>
-                    )}
-                  </Pressable>
+                  <SubmitButton onPress={handleVerify} label="Verify & continue" enabled={canSubmitCode} />
 
                   <Pressable
                     onPress={() => signUp.verifications.sendEmailCode()}
                     style={({ pressed }) => [styles.linkBtn, pressed && { opacity: 0.7 }]}
                   >
-                    <Text style={styles.linkBtnText}>Send a new code</Text>
+                    <Text style={[styles.linkBtnText, { color: colors.foreground }]}>Send a new code</Text>
                   </Pressable>
 
-                  {/* Change email button */}
                   <Pressable
                     onPress={handleChangeEmail}
-                    style={({ pressed }) => [styles.changeEmailBtn, pressed && { opacity: 0.7 }]}
+                    style={({ pressed }) => [
+                      styles.changeEmailBtn,
+                      {
+                        borderColor: `${colors.gradientMid}50`,
+                        backgroundColor: `${colors.gradientMid}10`,
+                      },
+                      pressed && { opacity: 0.7 },
+                    ]}
                   >
-                    <Feather name="mail" size={14} color="#a855f7" style={{ marginRight: 6 }} />
-                    <Text style={styles.changeEmailTxt}>Wrong email? Change it</Text>
+                    <Feather name="mail" size={14} color={colors.gradientMid} style={{ marginRight: 6 }} />
+                    <Text style={[styles.changeEmailTxt, { color: colors.gradientMid }]}>Wrong email? Change it</Text>
                   </Pressable>
                 </View>
               </>
             ) : (
               <>
-                <Text style={styles.title}>Create your account</Text>
-                <Text style={styles.subtitle}>
+                <Text style={[styles.title, { color: colors.foreground }]}>Create your account</Text>
+                <LinearGradient colors={accentColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.accentLine} />
+                <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
                   Free to start. Upgrade to Riser, Pro or Mogul any time.
                 </Text>
 
                 <View style={styles.form}>
-                  <Text style={styles.label}>Email address</Text>
+                  <Text style={[styles.label, { color: colors.foreground }]}>Email address</Text>
                   <TextInput
-                    style={styles.input}
+                    style={inputStyle}
                     value={emailAddress}
                     onChangeText={setEmailAddress}
                     autoCapitalize="none"
                     autoComplete="email"
                     keyboardType="email-address"
                     placeholder="you@example.com"
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.mutedForeground}
                     editable={!submitting}
                   />
                   {errors.fields.emailAddress ? (
-                    <Text style={styles.fieldError}>
-                      {errors.fields.emailAddress.message}
-                    </Text>
+                    <Text style={[styles.fieldError, { color: colors.destructive }]}>{errors.fields.emailAddress.message}</Text>
                   ) : null}
 
-                  <Text style={styles.label}>Password</Text>
+                  <Text style={[styles.label, { color: colors.foreground }]}>Password</Text>
                   <TextInput
-                    style={styles.input}
+                    style={inputStyle}
                     value={password}
                     onChangeText={setPassword}
                     secureTextEntry
                     autoComplete="new-password"
                     placeholder="At least 8 characters"
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.mutedForeground}
                     editable={!submitting}
                   />
                   {errors.fields.password ? (
-                    <Text style={styles.fieldError}>
-                      {errors.fields.password.message}
-                    </Text>
+                    <Text style={[styles.fieldError, { color: colors.destructive }]}>{errors.fields.password.message}</Text>
                   ) : null}
-
                   {genericError ? (
-                    <Text style={styles.fieldError}>{genericError}</Text>
+                    <Text style={[styles.fieldError, { color: colors.destructive }]}>{genericError}</Text>
                   ) : null}
 
-                  <Pressable
-                    onPress={handleSubmit}
-                    disabled={!emailAddress || !password || submitting}
-                    style={({ pressed }) => [
-                      styles.primaryBtn,
-                      (!emailAddress || !password || submitting) && { opacity: 0.5 },
-                      pressed && { opacity: 0.85 },
-                    ]}
-                  >
-                    <LinearGradient
-                      colors={["#ec4899", "#a855f7"]}
-                      style={StyleSheet.absoluteFill}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                    />
-                    {submitting ? (
-                      <ActivityIndicator color="#fff" />
-                    ) : (
-                      <Text style={styles.primaryBtnText}>Create account</Text>
-                    )}
-                  </Pressable>
+                  <SubmitButton onPress={handleSubmit} label="Create account" enabled={canSubmitForm} />
 
                   <View style={styles.footerRow}>
-                    <Text style={styles.footerText}>Already have an account? </Text>
+                    <Text style={[styles.footerText, { color: colors.mutedForeground }]}>Already have an account? </Text>
                     <Link href="/(auth)/sign-in" replace asChild>
                       <Pressable hitSlop={8}>
-                        <Text style={styles.footerLink}>Sign in</Text>
+                        <Text style={[styles.footerLink, { color: colors.primary }]}>Sign in</Text>
                       </Pressable>
                     </Link>
                   </View>
@@ -261,28 +285,32 @@ export default function SignUpScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#0a0014" },
+  root: { flex: 1 },
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: 24, paddingBottom: 32, paddingTop: 8 },
+  scroll: { paddingHorizontal: 24, paddingBottom: 40, paddingTop: 12 },
   backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.06)",
-    marginBottom: 24,
+    borderWidth: 1,
   },
   title: {
     fontFamily: "Inter_700Bold",
-    fontSize: 28,
-    color: "#fff",
-    marginBottom: 8,
+    fontSize: 30,
+    letterSpacing: -0.8,
+    marginBottom: 10,
+  },
+  accentLine: {
+    width: 48,
+    height: 3,
+    borderRadius: 2,
+    marginBottom: 14,
   },
   subtitle: {
     fontFamily: "Inter_400Regular",
     fontSize: 15,
-    color: "#94a3b8",
     marginBottom: 32,
     lineHeight: 22,
   },
@@ -290,39 +318,40 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
-    color: "#cbd5e1",
-    marginTop: 14,
+    marginTop: 16,
     marginBottom: 6,
+    letterSpacing: 0.1,
   },
   input: {
-    height: 50,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    height: 52,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
-    paddingHorizontal: 14,
-    color: "#fff",
+    paddingHorizontal: 16,
     fontFamily: "Inter_400Regular",
     fontSize: 15,
   },
   fieldError: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
-    color: "#f87171",
     marginTop: 6,
   },
-  primaryBtn: {
-    height: 54,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
+  btnWrap: {
+    borderRadius: 16,
     overflow: "hidden",
     marginTop: 24,
   },
+  primaryBtn: {
+    height: 56,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
   primaryBtnText: {
-    fontFamily: "Inter_600SemiBold",
+    fontFamily: "Inter_700Bold",
     fontSize: 16,
     color: "#fff",
+    letterSpacing: 0.2,
   },
   linkBtn: {
     height: 44,
@@ -333,37 +362,21 @@ const styles = StyleSheet.create({
   linkBtnText: {
     fontFamily: "Inter_500Medium",
     fontSize: 14,
-    color: "#cbd5e1",
   },
   changeEmailBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
+    paddingVertical: 13,
     marginTop: 4,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(168,85,247,0.3)",
-    backgroundColor: "rgba(168,85,247,0.08)",
   },
   changeEmailTxt: {
     fontFamily: "Inter_500Medium",
     fontSize: 14,
-    color: "#a855f7",
   },
-  footerRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    marginTop: 24,
-  },
-  footerText: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 14,
-    color: "#94a3b8",
-  },
-  footerLink: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 14,
-    color: "#ec4899",
-  },
+  footerRow: { flexDirection: "row", justifyContent: "center", marginTop: 28 },
+  footerText: { fontFamily: "Inter_400Regular", fontSize: 14 },
+  footerLink: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
 });

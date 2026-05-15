@@ -13,19 +13,14 @@ import Animated, {
 import { useColors } from "@/hooks/useColors";
 
 interface AuroraBackgroundProps {
-  /**
-   * If false, renders the deep base color but skips the slow drift —
-   * useful in tests or low-power scenarios.
-   */
   animated?: boolean;
 }
 
 /**
- * Slow-drifting colored "aurora" blobs that live behind the entire UI.
- *
- * Three soft blobs (pink, violet, cyan) loop on independent timings so the
- * screen feels alive without the user noticing motion. Sits at the bottom
- * of the view tree with `pointerEvents="none"` so it never blocks touches.
+ * Four slow-drifting aurora blobs that live behind the entire UI.
+ * Pink, violet, cyan, and gold loop on independent timings (14/19/23/28 s)
+ * so the screen feels alive without noticeable motion. `pointerEvents="none"`
+ * ensures it never blocks touches.
  */
 export function AuroraBackground({ animated = true }: AuroraBackgroundProps) {
   const colors = useColors();
@@ -34,38 +29,27 @@ export function AuroraBackground({ animated = true }: AuroraBackgroundProps) {
   const t1 = useSharedValue(0);
   const t2 = useSharedValue(0);
   const t3 = useSharedValue(0);
+  const t4 = useSharedValue(0);
 
   useEffect(() => {
     if (!animated) return;
-    t1.value = withRepeat(
-      withTiming(1, { duration: 14000, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
-    t2.value = withRepeat(
-      withTiming(1, { duration: 19000, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
-    t3.value = withRepeat(
-      withTiming(1, { duration: 23000, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
-    // Cancel the looped animations on unmount or when `animated` toggles
-    // off so we never leak a repeating timer into JS/UI threads.
+    const cfg = (d: number) =>
+      withRepeat(withTiming(1, { duration: d, easing: Easing.inOut(Easing.quad) }), -1, true);
+    t1.value = cfg(14000);
+    t2.value = cfg(19000);
+    t3.value = cfg(23000);
+    t4.value = cfg(28000);
     return () => {
       cancelAnimation(t1);
       cancelAnimation(t2);
       cancelAnimation(t3);
+      cancelAnimation(t4);
     };
-  }, [animated, t1, t2, t3]);
+  }, [animated, t1, t2, t3, t4]);
 
-  const blobSize = Math.max(width, height) * 0.85;
-
-  // Each blob drifts in a small box so it never goes too far off-screen.
-  const driftX = width * 0.35;
-  const driftY = height * 0.25;
+  const blobSize = Math.max(width, height) * 0.9;
+  const driftX = width * 0.38;
+  const driftY = height * 0.28;
 
   const blob1Style = useAnimatedStyle(() => ({
     transform: [
@@ -85,87 +69,104 @@ export function AuroraBackground({ animated = true }: AuroraBackgroundProps) {
       { translateY: driftY / 3 - t3.value * (driftY / 1.5) },
     ],
   }));
+  const blob4Style = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: driftX / 3 - t4.value * (driftX / 1.8) },
+      { translateY: -driftY / 4 + t4.value * (driftY / 2) },
+    ],
+  }));
 
   return (
     <View
-      // The prop form is used here (in addition to style.pointerEvents) because
-      // the architect flagged that the prop is the most reliable way to ensure
-      // touches always pass through to the real UI underneath, regardless of
-      // platform-version quirks in the style-prop migration.
       pointerEvents="none"
-      style={[
-        StyleSheet.absoluteFill,
-        { backgroundColor: colors.auroraDeep },
-      ]}
+      style={[StyleSheet.absoluteFill, { backgroundColor: colors.auroraDeep }]}
     >
-      {/* Pink blob — top-left bias */}
+      {/* Pink blob — top-left */}
       <Animated.View
         style={[
           styles.blobWrap,
-          {
-            width: blobSize,
-            height: blobSize,
-            top: -blobSize * 0.25,
-            left: -blobSize * 0.2,
-          },
+          { width: blobSize, height: blobSize, top: -blobSize * 0.28, left: -blobSize * 0.22 },
           blob1Style,
         ]}
       >
         <LinearGradient
-          colors={[`${colors.auroraPink}AA`, `${colors.auroraPink}00`]}
+          colors={[`${colors.auroraPink}B0`, `${colors.auroraPink}00`]}
           start={{ x: 0.5, y: 0.5 }}
           end={{ x: 1, y: 1 }}
           style={[styles.blob, { borderRadius: blobSize / 2 }]}
         />
       </Animated.View>
 
-      {/* Violet blob — bottom-right bias */}
+      {/* Violet blob — bottom-right */}
       <Animated.View
         style={[
           styles.blobWrap,
-          {
-            width: blobSize,
-            height: blobSize,
-            bottom: -blobSize * 0.3,
-            right: -blobSize * 0.25,
-          },
+          { width: blobSize, height: blobSize, bottom: -blobSize * 0.32, right: -blobSize * 0.28 },
           blob2Style,
         ]}
       >
         <LinearGradient
-          colors={[`${colors.auroraViolet}99`, `${colors.auroraViolet}00`]}
+          colors={[`${colors.auroraViolet}A0`, `${colors.auroraViolet}00`]}
           start={{ x: 0.5, y: 0.5 }}
           end={{ x: 0, y: 0 }}
           style={[styles.blob, { borderRadius: blobSize / 2 }]}
         />
       </Animated.View>
 
-      {/* Cyan accent blob — center, smaller, slower */}
+      {/* Cyan blob — center-left, smaller */}
       <Animated.View
         style={[
           styles.blobWrap,
           {
-            width: blobSize * 0.7,
-            height: blobSize * 0.7,
-            top: height * 0.3,
-            left: width * 0.15,
+            width: blobSize * 0.65,
+            height: blobSize * 0.65,
+            top: height * 0.28,
+            left: width * 0.1,
           },
           blob3Style,
         ]}
       >
         <LinearGradient
-          colors={[`${colors.auroraCyan}55`, `${colors.auroraCyan}00`]}
+          colors={[`${colors.auroraCyan}60`, `${colors.auroraCyan}00`]}
           start={{ x: 0.5, y: 0.5 }}
           end={{ x: 1, y: 0 }}
-          style={[styles.blob, { borderRadius: (blobSize * 0.7) / 2 }]}
+          style={[styles.blob, { borderRadius: (blobSize * 0.65) / 2 }]}
         />
       </Animated.View>
 
-      {/* Vignette so glass surfaces still pop near edges */}
+      {/* Gold blob — bottom-left, smallest */}
+      <Animated.View
+        style={[
+          styles.blobWrap,
+          {
+            width: blobSize * 0.55,
+            height: blobSize * 0.55,
+            bottom: -blobSize * 0.08,
+            left: -blobSize * 0.1,
+          },
+          blob4Style,
+        ]}
+      >
+        <LinearGradient
+          colors={[`${colors.auroraGold}70`, `${colors.auroraGold}00`]}
+          start={{ x: 0.5, y: 0.5 }}
+          end={{ x: 1, y: 0 }}
+          style={[styles.blob, { borderRadius: (blobSize * 0.55) / 2 }]}
+        />
+      </Animated.View>
+
+      {/* Edge-to-center vignette */}
       <LinearGradient
-        colors={["rgba(10,0,20,0)", "rgba(10,0,20,0.55)"]}
+        colors={["rgba(4,0,16,0)", "rgba(4,0,16,0.6)"]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* Side vignettes for depth */}
+      <LinearGradient
+        colors={["rgba(4,0,16,0.35)", "rgba(4,0,16,0)", "rgba(4,0,16,0.35)"]}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
         style={StyleSheet.absoluteFill}
       />
     </View>
@@ -173,12 +174,6 @@ export function AuroraBackground({ animated = true }: AuroraBackgroundProps) {
 }
 
 const styles = StyleSheet.create({
-  blobWrap: {
-    position: "absolute",
-  },
-  blob: {
-    width: "100%",
-    height: "100%",
-    opacity: 0.9,
-  },
+  blobWrap: { position: "absolute" },
+  blob: { width: "100%", height: "100%", opacity: 0.92 },
 });
