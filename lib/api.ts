@@ -1140,3 +1140,69 @@ export async function getPrTeaser(input: {
   }
   return (await res.json()) as PrTeaserResponse;
 }
+
+// ---------------------------------------------------------------------------
+// File upload — upload an audio file from device storage to the API server
+// ---------------------------------------------------------------------------
+export interface UploadAudioResponse {
+  objectPath: string;
+  filename: string;
+  fileSize: number;
+  contentType: string;
+}
+
+/**
+ * Upload a local audio file URI to /api/storage/uploads.
+ * Returns the objectPath the server stored it under.
+ */
+export async function uploadAudioFile(
+  uri: string,
+  name: string,
+  mimeType: string,
+  onProgress?: (pct: number) => void,
+): Promise<UploadAudioResponse> {
+  const formData = new FormData();
+  // React Native accepts { uri, name, type } in FormData entries.
+  formData.append("file", { uri, name, type: mimeType } as unknown as Blob);
+
+  // apiFetch injects auth + device headers; we must NOT set Content-Type
+  // ourselves — the runtime adds it with the correct multipart boundary.
+  const res = await apiFetch(`${getApiBaseUrl()}/api/storage/uploads`, {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Upload failed");
+    throw new Error(message);
+  }
+  onProgress?.(100);
+  return (await res.json()) as UploadAudioResponse;
+}
+
+/**
+ * Create a track record on the server for a manually uploaded file.
+ * The previewMp3Url is derived from the objectPath returned by uploadAudioFile.
+ */
+export async function createMyTrack(input: {
+  title: string;
+  artistName: string;
+  genre: string;
+  mood: string;
+  bpm: number;
+  durationSec: number;
+  coverIndex: number;
+  previewMp3Url: string;
+  status?: string;
+}): Promise<ServerTrack> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/tracks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...input, status: input.status ?? "ready" }),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not save track");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { track: ServerTrack };
+  return j.track;
+}

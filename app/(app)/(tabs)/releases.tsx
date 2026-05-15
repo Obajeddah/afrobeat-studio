@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +16,7 @@ import { Pill } from "@/components/Pill";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { TrackRow } from "@/components/TrackRow";
+import { UploadTrackModal } from "@/components/UploadTrackModal";
 import { useApp } from "@/context/AppContext";
 import { useColors } from "@/hooks/useColors";
 import type { TrackStatus } from "@/lib/types";
@@ -33,6 +35,7 @@ export default function ReleasesScreen() {
   const insets = useSafeAreaInsets();
   const { tracks, releases } = useApp();
   const [filter, setFilter] = useState<TrackStatus | "all">("all");
+  const [uploadVisible, setUploadVisible] = useState(false);
   const isWeb = Platform.OS === "web";
 
   const filtered = useMemo(
@@ -58,6 +61,50 @@ export default function ReleasesScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        {/* Action row — Upload + Studio */}
+        <View style={styles.actionRow}>
+          <Pressable
+            style={[
+              styles.uploadBtn,
+              {
+                backgroundColor: colors.glassFill,
+                borderColor: colors.primary + "60",
+                borderRadius: colors.radius,
+              },
+            ]}
+            onPress={() => setUploadVisible(true)}
+          >
+            <View
+              style={[
+                styles.uploadBtnIcon,
+                { backgroundColor: colors.primary + "22" },
+              ]}
+            >
+              <Feather name="upload-cloud" size={18} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[styles.uploadBtnTitle, { color: colors.foreground }]}
+              >
+                Upload a track
+              </Text>
+              <Text
+                style={[
+                  styles.uploadBtnSub,
+                  { color: colors.mutedForeground },
+                ]}
+              >
+                MP3, WAV, FLAC, OGG or AAC
+              </Text>
+            </View>
+            <Feather
+              name="chevron-right"
+              size={16}
+              color={colors.mutedForeground}
+            />
+          </Pressable>
+        </View>
+
         {/* Distribution highlight */}
         <View
           style={[
@@ -143,13 +190,21 @@ export default function ReleasesScreen() {
           <EmptyState
             icon="upload-cloud"
             title="Nothing here yet"
-            description="Tracks you create or import will appear here, ready to distribute worldwide."
+            description="Create a track in the Studio, or upload your own MP3/WAV file to get started."
             action={
-              <PrimaryButton
-                label="Open Studio"
-                icon="zap"
-                onPress={() => router.push("/create")}
-              />
+              <View style={{ gap: 10, alignItems: "center" }}>
+                <PrimaryButton
+                  label="Upload a Track"
+                  icon="upload-cloud"
+                  onPress={() => setUploadVisible(true)}
+                />
+                <PrimaryButton
+                  label="Open Studio"
+                  icon="zap"
+                  variant="ghost"
+                  onPress={() => router.push("/create")}
+                />
+              </View>
             }
           />
         ) : (
@@ -160,6 +215,11 @@ export default function ReleasesScreen() {
           </View>
         )}
       </ScrollView>
+
+      <UploadTrackModal
+        visible={uploadVisible}
+        onClose={() => setUploadVisible(false)}
+      />
     </View>
   );
 }
@@ -167,6 +227,34 @@ export default function ReleasesScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { paddingHorizontal: 20, gap: 18 },
+
+  actionRow: {
+    gap: 10,
+  },
+  uploadBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderWidth: 1,
+  },
+  uploadBtnIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  uploadBtnTitle: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 14,
+  },
+  uploadBtnSub: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 12,
+    marginTop: 1,
+  },
+
   banner: {
     padding: 16,
     borderWidth: 1,
