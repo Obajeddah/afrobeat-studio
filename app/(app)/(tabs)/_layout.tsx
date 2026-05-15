@@ -51,6 +51,11 @@ function ClassicTabLayout() {
         tabBarInactiveTintColor: colors.mutedForeground,
         headerShown: false,
         tabBarShowLabel: true,
+        // Without this, React Navigation's BottomTabNavigator renders each
+        // tab's content area inside a white <div> on web, making white text
+        // invisible. Setting it to transparent lets the aurora background
+        // (mounted in (app)/_layout.tsx) bleed through correctly.
+        sceneContainerStyle: { backgroundColor: "transparent" },
         tabBarLabelStyle: {
           fontFamily: "Inter_600SemiBold",
           fontSize: 10,
