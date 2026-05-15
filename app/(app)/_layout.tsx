@@ -19,10 +19,10 @@ export default function AppLayout() {
           flex: 1,
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#0a0014",
+          backgroundColor: "#040010",
         }}
       >
-        <ActivityIndicator color="#ec4899" size="large" />
+        <ActivityIndicator color="#ff2d92" size="large" />
       </View>
     );
   }
@@ -32,7 +32,7 @@ export default function AppLayout() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#0a0014" }}>
+    <View style={{ flex: 1, backgroundColor: "#040010" }}>
       {/* Global aurora layer behind every authenticated screen so the
           glassmorphic surfaces always have something living to refract. */}
       <AuroraBackground />

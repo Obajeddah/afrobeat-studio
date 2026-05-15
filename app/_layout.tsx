@@ -33,7 +33,7 @@ function RootLayoutNav() {
     <Stack
       screenOptions={{
         headerShown: false,
-        contentStyle: { backgroundColor: "#0a0014" },
+        contentStyle: { backgroundColor: "#040010" },
         animation: "fade",
       }}
     >
@@ -61,7 +61,7 @@ export default function RootLayout() {
   }, [fontsLoaded, fontError]);
 
   if (!fontsLoaded && !fontError) {
-    return <View style={{ flex: 1, backgroundColor: "#040010" }} />;
+    return <View style={{ flex: 1, backgroundColor: "#040010" }} />;  // auroraDeep
   }
 
   return (
@@ -71,7 +71,7 @@ export default function RootLayout() {
           <ErrorBoundary>
             <QueryClientProvider client={queryClient}>
               <AppProvider>
-                <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0a0014" }}>
+                <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#040010" }}>
                   <KeyboardProvider>
                     <StatusBar style="light" />
                     <RootLayoutNav />

@@ -1512,14 +1512,14 @@ const teaserStyles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: "#110021",
+    backgroundColor: "#070018",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
     paddingTop: 12,
     maxHeight: "85%",
     borderTopWidth: 1,
-    borderTopColor: "rgba(168,85,247,0.3)",
+    borderTopColor: "rgba(124,58,237,0.4)",
   },
   handle: {
     width: 36,
@@ -1537,7 +1537,7 @@ const teaserStyles = StyleSheet.create({
   loadingText: {
     fontFamily: "Inter_500Medium",
     fontSize: 14,
-    color: "#94a3b8",
+    color: "rgba(255,255,255,0.55)",
   },
   // Score
   scoreBadgeWrap: {
@@ -1646,7 +1646,7 @@ const teaserStyles = StyleSheet.create({
   upgradeNote: {
     fontFamily: "Inter_400Regular",
     fontSize: 12,
-    color: "#64748b",
+    color: "rgba(255,255,255,0.4)",
     textAlign: "center",
     marginBottom: 16,
     lineHeight: 18,
@@ -1659,7 +1659,7 @@ const teaserStyles = StyleSheet.create({
   closeBtnText: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
-    color: "#64748b",
+    color: "rgba(255,255,255,0.4)",
   },
   // Teaser chip on the footer
   teaserChip: {

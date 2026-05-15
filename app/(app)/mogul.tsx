@@ -253,9 +253,9 @@ function ContentBlock({
             schedStyles.copyBtn,
             {
               backgroundColor: isCopied
-                ? "#22c55e22"
+                ? colors.success + "22"
                 : colors.background,
-              borderColor: isCopied ? "#22c55e" : colors.border,
+              borderColor: isCopied ? colors.success : colors.border,
             },
           ]}
           hitSlop={6}
@@ -263,12 +263,12 @@ function ContentBlock({
           <Feather
             name={isCopied ? "check" : "copy"}
             size={12}
-            color={isCopied ? "#22c55e" : colors.mutedForeground}
+            color={isCopied ? colors.success : colors.mutedForeground}
           />
           <Text
             style={[
               schedStyles.copyTxt,
-              { color: isCopied ? "#22c55e" : colors.mutedForeground },
+              { color: isCopied ? colors.success : colors.mutedForeground },
             ]}
           >
             {isCopied ? "Copied!" : "Copy"}
@@ -330,11 +330,11 @@ function CampaignRow({
 }) {
   const statusColor =
     item.status === "done"
-      ? "#22c55e"
+      ? colors.success
       : item.status === "refunded"
         ? "#f59e0b"
         : item.status === "failed"
-          ? "#ef4444"
+          ? colors.destructive
           : colors.mutedForeground;
 
   const stepLabel =
@@ -1081,10 +1081,10 @@ export default function MogulScreen() {
       <View
         style={[
           styles.ledgerBanner,
-          { backgroundColor: "#22c55e18", borderColor: "#22c55e55" },
+          { backgroundColor: colors.success + "18", borderColor: colors.success + "55" },
         ]}
       >
-        <Feather name="shield" size={16} color="#22c55e" />
+        <Feather name="shield" size={16} color={colors.success} />
         <Text style={[styles.ledgerText, { color: colors.foreground }]}>
           <Text style={{ fontWeight: "700" }}>Honest Ledger</Text> — Every
           credit transaction is recorded. If an ad is flagged by TikTok or

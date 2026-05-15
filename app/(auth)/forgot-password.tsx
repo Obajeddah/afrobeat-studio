@@ -16,9 +16,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AuroraBackground } from "@/components/AuroraBackground";
+import { useColors } from "@/hooks/useColors";
+
 export default function ForgotPasswordScreen() {
   const { signIn, fetchStatus } = useSignIn();
   const router = useRouter();
+  const colors = useColors();
 
   const [stage, setStage] = useState<"email" | "reset">("email");
   const [email, setEmail] = useState("");
@@ -33,7 +37,6 @@ export default function ForgotPasswordScreen() {
 
   const submitting = sending || resetting || fetchStatus === "fetching";
 
-  // Step 1: identify the user, then send the reset code to their email.
   const handleSendCode = async () => {
     setError(null);
     if (!email.trim()) {
@@ -42,13 +45,11 @@ export default function ForgotPasswordScreen() {
     }
     setSending(true);
     try {
-      // create() identifies the user without starting a specific strategy.
       const { error: createError } = await signIn.create({ identifier: email.trim().toLowerCase() });
       if (createError) {
         setError(createError.message ?? "Could not find an account with that email address.");
         return;
       }
-      // Send the reset code to the identified user's email.
       const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
       if (sendError) {
         setError(sendError.message ?? "Could not send reset email. Try again.");
@@ -66,7 +67,6 @@ export default function ForgotPasswordScreen() {
     }
   };
 
-  // Step 2: verify the code, submit the new password, then finalize the session.
   const handleReset = async () => {
     setError(null);
     if (!code.trim()) {
@@ -83,7 +83,6 @@ export default function ForgotPasswordScreen() {
     }
     setResetting(true);
     try {
-      // Verify the emailed code. On success, signIn.status → 'needs_new_password'.
       const { error: verifyError } = await signIn.resetPasswordEmailCode.verifyCode({
         code: code.trim(),
       });
@@ -91,8 +90,6 @@ export default function ForgotPasswordScreen() {
         setError(verifyError.message ?? "Invalid code. Check your email and try again.");
         return;
       }
-
-      // Submit the new password. On success, signIn.status → 'complete'.
       const { error: submitError } = await signIn.resetPasswordEmailCode.submitPassword({
         password: newPassword,
         signOutOfOtherSessions: false,
@@ -101,8 +98,6 @@ export default function ForgotPasswordScreen() {
         setError(submitError.message ?? "Could not set password. Try again.");
         return;
       }
-
-      // Activate the new session and navigate home.
       if (signIn.status === "complete") {
         setSuccess(true);
         await signIn.finalize({
@@ -122,7 +117,6 @@ export default function ForgotPasswordScreen() {
     }
   };
 
-  // Resend: send a fresh code without re-identifying.
   const handleResend = async () => {
     setError(null);
     setSending(true);
@@ -139,13 +133,8 @@ export default function ForgotPasswordScreen() {
   };
 
   return (
-    <View style={styles.root}>
-      <LinearGradient
-        colors={["#0a0014", "#1a0429", "#0a0014"]}
-        style={StyleSheet.absoluteFill}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      />
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <AuroraBackground />
       <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -155,28 +144,39 @@ export default function ForgotPasswordScreen() {
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
           >
+            {/* Back button */}
             <Pressable
               onPress={() => (stage === "reset" ? setStage("email") : router.back())}
-              style={styles.backBtn}
+              style={[styles.backBtn, { backgroundColor: colors.glassFill, borderColor: colors.glassBorder }]}
               hitSlop={12}
             >
-              <Feather name="arrow-left" size={22} color="#fff" />
+              <Feather name="arrow-left" size={20} color={colors.foreground} />
             </Pressable>
 
+            {/* Icon */}
             <View style={styles.iconWrap}>
               <LinearGradient
-                colors={["#ec4899", "#a855f7"]}
+                colors={[colors.gradientStart, colors.gradientMid]}
                 style={StyleSheet.absoluteFill}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
               />
-              <Feather name="lock" size={28} color="#fff" />
+              <View style={styles.iconGlow} />
+              <Feather name="lock" size={28} color={colors.primaryForeground} />
             </View>
 
-            <Text style={styles.title}>
+            {/* Accent line under icon */}
+            <LinearGradient
+              colors={[colors.gradientStart, colors.gradientMid, "transparent"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.accentLine}
+            />
+
+            <Text style={[styles.title, { color: colors.foreground }]}>
               {stage === "email" ? "Forgot password?" : "Set new password"}
             </Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
               {stage === "email"
                 ? "Enter the email address linked to your account and we'll send you a reset code."
                 : `We sent a 6-digit code to ${email}. Enter it below with your new password.`}
@@ -184,21 +184,29 @@ export default function ForgotPasswordScreen() {
 
             {stage === "email" && (
               <View style={styles.form}>
-                <Text style={styles.label}>Email address</Text>
-                <TextInput
-                  style={styles.input}
-                  value={email}
-                  onChangeText={setEmail}
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  keyboardType="email-address"
-                  placeholder="you@example.com"
-                  placeholderTextColor="#64748b"
-                  editable={!submitting}
-                  autoFocus
-                />
+                <Text style={[styles.label, { color: colors.foreground }]}>Email address</Text>
+                <View style={[styles.inputWrap, { backgroundColor: colors.glassFill, borderColor: colors.glassBorder }]}>
+                  <Feather name="mail" size={16} color={colors.mutedForeground} style={styles.inputIcon} />
+                  <TextInput
+                    style={[styles.input, { color: colors.foreground }]}
+                    value={email}
+                    onChangeText={setEmail}
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    placeholder="you@example.com"
+                    placeholderTextColor={colors.mutedForeground}
+                    editable={!submitting}
+                    autoFocus
+                  />
+                </View>
 
-                {error ? <Text style={styles.errorText}>{error}</Text> : null}
+                {error ? (
+                  <View style={[styles.errorBox, { backgroundColor: colors.destructive + "22", borderColor: colors.destructive + "55" }]}>
+                    <Feather name="alert-circle" size={13} color={colors.destructive} />
+                    <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
+                  </View>
+                ) : null}
 
                 <Pressable
                   onPress={handleSendCode}
@@ -210,15 +218,16 @@ export default function ForgotPasswordScreen() {
                   ]}
                 >
                   <LinearGradient
-                    colors={["#ec4899", "#a855f7"]}
+                    colors={[colors.gradientStart, colors.gradientMid]}
                     style={StyleSheet.absoluteFill}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                   />
+                  <View style={styles.primaryBtnGloss} />
                   {sending ? (
-                    <ActivityIndicator color="#fff" />
+                    <ActivityIndicator color={colors.primaryForeground} />
                   ) : (
-                    <Text style={styles.primaryBtnText}>Send reset code</Text>
+                    <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>Send reset code</Text>
                   )}
                 </Pressable>
 
@@ -227,36 +236,37 @@ export default function ForgotPasswordScreen() {
                   style={styles.secondaryBtn}
                   hitSlop={8}
                 >
-                  <Text style={styles.secondaryTxt}>Back to sign in</Text>
+                  <Text style={[styles.secondaryTxt, { color: colors.mutedForeground }]}>Back to sign in</Text>
                 </Pressable>
               </View>
             )}
 
             {stage === "reset" && !success && (
               <View style={styles.form}>
-                <Text style={styles.label}>Reset code</Text>
+                <Text style={[styles.label, { color: colors.foreground }]}>Reset code</Text>
                 <TextInput
-                  style={[styles.input, styles.codeInput]}
+                  style={[styles.codeInput, { backgroundColor: colors.glassFill, borderColor: colors.primary, color: colors.foreground }]}
                   value={code}
                   onChangeText={setCode}
                   keyboardType="number-pad"
                   placeholder="123456"
-                  placeholderTextColor="#64748b"
+                  placeholderTextColor={colors.mutedForeground}
                   editable={!submitting}
                   maxLength={6}
                   autoFocus
                 />
 
-                <Text style={styles.label}>New password</Text>
-                <View style={styles.passwordWrap}>
+                <Text style={[styles.label, { color: colors.foreground }]}>New password</Text>
+                <View style={[styles.inputWrap, { backgroundColor: colors.glassFill, borderColor: colors.glassBorder }]}>
+                  <Feather name="lock" size={16} color={colors.mutedForeground} style={styles.inputIcon} />
                   <TextInput
-                    style={styles.passwordInput}
+                    style={[styles.input, { color: colors.foreground }]}
                     value={newPassword}
                     onChangeText={setNewPassword}
                     secureTextEntry={!showPassword}
                     autoComplete="new-password"
                     placeholder="At least 8 characters"
-                    placeholderTextColor="#64748b"
+                    placeholderTextColor={colors.mutedForeground}
                     editable={!submitting}
                   />
                   <Pressable
@@ -264,23 +274,31 @@ export default function ForgotPasswordScreen() {
                     style={styles.eyeBtn}
                     hitSlop={8}
                   >
-                    <Feather name={showPassword ? "eye-off" : "eye"} size={18} color="#94a3b8" />
+                    <Feather name={showPassword ? "eye-off" : "eye"} size={18} color={colors.mutedForeground} />
                   </Pressable>
                 </View>
 
-                <Text style={styles.label}>Confirm password</Text>
-                <TextInput
-                  style={styles.input}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry={!showPassword}
-                  autoComplete="new-password"
-                  placeholder="Repeat your new password"
-                  placeholderTextColor="#64748b"
-                  editable={!submitting}
-                />
+                <Text style={[styles.label, { color: colors.foreground }]}>Confirm password</Text>
+                <View style={[styles.inputWrap, { backgroundColor: colors.glassFill, borderColor: colors.glassBorder }]}>
+                  <Feather name="lock" size={16} color={colors.mutedForeground} style={styles.inputIcon} />
+                  <TextInput
+                    style={[styles.input, { color: colors.foreground }]}
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
+                    secureTextEntry={!showPassword}
+                    autoComplete="new-password"
+                    placeholder="Repeat your new password"
+                    placeholderTextColor={colors.mutedForeground}
+                    editable={!submitting}
+                  />
+                </View>
 
-                {error ? <Text style={styles.errorText}>{error}</Text> : null}
+                {error ? (
+                  <View style={[styles.errorBox, { backgroundColor: colors.destructive + "22", borderColor: colors.destructive + "55" }]}>
+                    <Feather name="alert-circle" size={13} color={colors.destructive} />
+                    <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
+                  </View>
+                ) : null}
 
                 <Pressable
                   onPress={handleReset}
@@ -292,15 +310,16 @@ export default function ForgotPasswordScreen() {
                   ]}
                 >
                   <LinearGradient
-                    colors={["#ec4899", "#a855f7"]}
+                    colors={[colors.gradientStart, colors.gradientMid]}
                     style={StyleSheet.absoluteFill}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                   />
+                  <View style={styles.primaryBtnGloss} />
                   {resetting ? (
-                    <ActivityIndicator color="#fff" />
+                    <ActivityIndicator color={colors.primaryForeground} />
                   ) : (
-                    <Text style={styles.primaryBtnText}>Reset password</Text>
+                    <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>Reset password</Text>
                   )}
                 </Pressable>
 
@@ -310,19 +329,19 @@ export default function ForgotPasswordScreen() {
                   hitSlop={8}
                   disabled={submitting}
                 >
-                  <Text style={styles.secondaryTxt}>Didn't get a code? Resend</Text>
+                  <Text style={[styles.secondaryTxt, { color: colors.mutedForeground }]}>Didn't get a code? Resend</Text>
                 </Pressable>
               </View>
             )}
 
             {success && (
               <View style={styles.successWrap}>
-                <View style={styles.successIcon}>
-                  <Feather name="check" size={32} color="#22c55e" />
+                <View style={[styles.successIcon, { backgroundColor: colors.success + "22" }]}>
+                  <Feather name="check" size={32} color={colors.success} />
                 </View>
-                <Text style={styles.successTitle}>Password updated!</Text>
-                <Text style={styles.successSub}>Signing you in now…</Text>
-                <ActivityIndicator color="#a855f7" style={{ marginTop: 16 }} />
+                <Text style={[styles.successTitle, { color: colors.foreground }]}>Password updated!</Text>
+                <Text style={[styles.successSub, { color: colors.mutedForeground }]}>Signing you in now…</Text>
+                <ActivityIndicator color={colors.gradientMid} style={{ marginTop: 16 }} />
               </View>
             )}
           </ScrollView>
@@ -333,7 +352,7 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#0a0014" },
+  root: { flex: 1 },
   safe: { flex: 1 },
   scroll: { paddingHorizontal: 24, paddingBottom: 48, paddingTop: 8 },
   backBtn: {
@@ -342,28 +361,36 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
     marginBottom: 28,
   },
   iconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
+    width: 72,
+    height: 72,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
+    marginBottom: 16,
+  },
+  iconGlow: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  accentLine: {
+    height: 2,
+    width: 60,
+    borderRadius: 1,
     marginBottom: 20,
   },
   title: {
     fontFamily: "Inter_700Bold",
     fontSize: 28,
-    color: "#fff",
     marginBottom: 8,
   },
   subtitle: {
     fontFamily: "Inter_400Regular",
     fontSize: 14,
-    color: "#94a3b8",
     marginBottom: 32,
     lineHeight: 21,
   },
@@ -371,63 +398,71 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
-    color: "#cbd5e1",
     marginTop: 14,
     marginBottom: 6,
   },
-  input: {
+  inputWrap: {
     height: 50,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 14,
-    color: "#fff",
+    gap: 10,
+  },
+  inputIcon: {},
+  input: {
+    flex: 1,
     fontFamily: "Inter_400Regular",
     fontSize: 15,
   },
   codeInput: {
-    letterSpacing: 6,
-    fontSize: 20,
+    height: 56,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
     fontFamily: "Inter_700Bold",
+    fontSize: 22,
+    letterSpacing: 8,
     textAlign: "center",
   },
-  passwordWrap: {
+  eyeBtn: { paddingLeft: 8 },
+  errorBox: {
     flexDirection: "row",
     alignItems: "center",
-    height: 50,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    gap: 8,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.1)",
-    paddingHorizontal: 14,
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 8,
   },
-  passwordInput: {
-    flex: 1,
-    color: "#fff",
-    fontFamily: "Inter_400Regular",
-    fontSize: 15,
-  },
-  eyeBtn: { paddingLeft: 8 },
   errorText: {
     fontFamily: "Inter_400Regular",
     fontSize: 13,
-    color: "#f87171",
-    marginTop: 8,
+    flex: 1,
     lineHeight: 18,
   },
   primaryBtn: {
     height: 54,
-    borderRadius: 14,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
     marginTop: 24,
   },
+  primaryBtnGloss: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: "50%",
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+  },
   primaryBtnText: {
-    fontFamily: "Inter_600SemiBold",
+    fontFamily: "Inter_700Bold",
     fontSize: 16,
-    color: "#fff",
   },
   secondaryBtn: {
     alignItems: "center",
@@ -437,14 +472,12 @@ const styles = StyleSheet.create({
   secondaryTxt: {
     fontFamily: "Inter_400Regular",
     fontSize: 14,
-    color: "#94a3b8",
   },
   successWrap: { alignItems: "center", paddingTop: 24 },
   successIcon: {
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#22c55e22",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 16,
@@ -452,12 +485,10 @@ const styles = StyleSheet.create({
   successTitle: {
     fontFamily: "Inter_700Bold",
     fontSize: 22,
-    color: "#fff",
     marginBottom: 8,
   },
   successSub: {
     fontFamily: "Inter_400Regular",
     fontSize: 14,
-    color: "#94a3b8",
   },
 });

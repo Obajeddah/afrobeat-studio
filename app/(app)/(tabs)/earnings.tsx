@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Cover } from "@/components/Cover";
+import { GlassCard } from "@/components/GlassCard";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionHeader } from "@/components/SectionHeader";
@@ -44,9 +45,6 @@ export default function EarningsScreen() {
   const tier = useTierLimits();
   const isWeb = Platform.OS === "web";
 
-  // Mirror the gating used on the Profile tab: KYC first, then bank, then
-  // withdraw. We re-fetch on mount so the screen reflects the latest review
-  // outcome.
   const [kycStatus, setKycStatus] = React.useState<KycStatus>("not_started");
   React.useEffect(() => {
     void (async () => {
@@ -67,9 +65,6 @@ export default function EarningsScreen() {
   );
   const topTracks = sortedByEarnings.slice(0, 3);
 
-  // Show "this month" as a 30-day window of streams from real tracks rather
-  // than a hard-coded fraction of total earnings (which on a fresh account
-  // is just zero).
   const monthEarnings = tracks
     .filter((t) => Date.now() - t.createdAt < 30 * 24 * 60 * 60 * 1000)
     .reduce((s, t) => s + t.earningsNgn, 0);
@@ -95,12 +90,12 @@ export default function EarningsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Total earnings hero */}
+        {/* Total earnings hero — gold gradient card */}
         <LinearGradient
           colors={[colors.goldGradientStart, colors.goldGradientEnd]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={[styles.hero, { borderRadius: colors.radius * 1.25 }]}
+          style={[styles.hero, { borderRadius: colors.radius * 1.25, shadowColor: colors.goldGradientStart }]}
         >
           <View style={styles.heroBadge}>
             <Feather name="trending-up" size={11} color={colors.accentForeground} />
@@ -133,20 +128,9 @@ export default function EarningsScreen() {
         </LinearGradient>
 
         {/* Pending payout — gated on KYC + saved bank account */}
-        <View
-          style={[
-            styles.payoutCard,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              borderRadius: colors.radius,
-            },
-          ]}
-        >
+        <GlassCard tone="default" style={styles.payoutCard}>
           <View style={{ flex: 1 }}>
-            <Text
-              style={[styles.payoutLabel, { color: colors.mutedForeground }]}
-            >
+            <Text style={[styles.payoutLabel, { color: colors.mutedForeground }]}>
               AVAILABLE TO WITHDRAW
             </Text>
             <Text style={[styles.payoutValue, { color: colors.foreground }]}>
@@ -195,19 +179,13 @@ export default function EarningsScreen() {
             }
             onPress={onWithdraw}
           />
-        </View>
+        </GlassCard>
 
         {!kycVerified ? (
-          <Pressable
+          <GlassCard
+            tone="default"
             onPress={() => router.push("/kyc")}
-            style={[
-              styles.callout,
-              {
-                backgroundColor: colors.primary + "12",
-                borderColor: colors.primary,
-                borderRadius: colors.radius,
-              },
-            ]}
+            style={[styles.callout, { borderColor: colors.primary + "44" }]}
           >
             <View
               style={[
@@ -229,7 +207,7 @@ export default function EarningsScreen() {
               </Text>
             </View>
             <Feather name="chevron-right" size={18} color={colors.primary} />
-          </Pressable>
+          </GlassCard>
         ) : null}
 
         {/* Platform breakdown */}
@@ -238,17 +216,8 @@ export default function EarningsScreen() {
             title="Where streams happen"
             caption="Platform share of streams this month"
           />
-          <View
-            style={[
-              styles.breakdownCard,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                borderRadius: colors.radius,
-              },
-            ]}
-          >
-            {/* Bar */}
+          <GlassCard tone="default">
+            {/* Segmented color bar */}
             <View style={styles.bar}>
               {PLATFORM_BREAKDOWN.map((p) => (
                 <View
@@ -287,7 +256,7 @@ export default function EarningsScreen() {
                 </View>
               ))}
             </View>
-          </View>
+          </GlassCard>
         </View>
 
         {/* Top earners */}
@@ -297,33 +266,19 @@ export default function EarningsScreen() {
             caption="Your highest-paying tracks"
           />
           {topTracks.length === 0 ? (
-            <View
-              style={[
-                styles.emptyCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  borderRadius: colors.radius,
-                },
-              ]}
-            >
+            <GlassCard tone="default">
               <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
                 Release a track to start earning royalties
               </Text>
-            </View>
+            </GlassCard>
           ) : (
             <View style={{ gap: 10 }}>
               {topTracks.map((t, i) => (
-                <View
+                <GlassCard
                   key={t.id}
-                  style={[
-                    styles.earnerRow,
-                    {
-                      backgroundColor: colors.card,
-                      borderColor: colors.border,
-                      borderRadius: colors.radius,
-                    },
-                  ]}
+                  tone="default"
+                  noBlur
+                  style={styles.earnerRow}
                 >
                   <Text style={[styles.earnerRank, { color: colors.accent }]}>
                     #{i + 1}
@@ -357,7 +312,7 @@ export default function EarningsScreen() {
                       +12.4%
                     </Text>
                   </View>
-                </View>
+                </GlassCard>
               ))}
             </View>
           )}
@@ -365,16 +320,11 @@ export default function EarningsScreen() {
 
         {/* Tier upsell */}
         {tier.royaltySplit < 100 ? (
-          <Pressable
+          <GlassCard
+            tone="default"
+            glow
             onPress={() => {}}
-            style={[
-              styles.upsell,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                borderRadius: colors.radius,
-              },
-            ]}
+            style={styles.upsell}
           >
             <View
               style={[styles.upsellIcon, { backgroundColor: colors.accent + "22" }]}
@@ -392,7 +342,7 @@ export default function EarningsScreen() {
               </Text>
             </View>
             <Feather name="chevron-right" size={18} color={colors.foreground} />
-          </Pressable>
+          </GlassCard>
         ) : null}
       </ScrollView>
     </View>
@@ -406,10 +356,10 @@ const styles = StyleSheet.create({
     padding: 24,
     minHeight: 200,
     justifyContent: "space-between",
-    shadowColor: "#ffb800",
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.4,
-    shadowRadius: 24,
+    shadowOpacity: 0.45,
+    shadowRadius: 28,
+    elevation: 8,
   },
   heroBadge: {
     flexDirection: "row",
@@ -429,7 +379,7 @@ const styles = StyleSheet.create({
   heroValue: {
     fontFamily: "Inter_700Bold",
     fontSize: 44,
-    color: "#0a0014",
+    color: "#040010",
     letterSpacing: -1,
     marginTop: 8,
   },
@@ -449,13 +399,13 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
     fontSize: 10,
     letterSpacing: 0.5,
-    color: "rgba(10,0,20,0.7)",
+    color: "rgba(4,0,16,0.65)",
     textTransform: "uppercase",
   },
   heroStatValue: {
     fontFamily: "Inter_700Bold",
     fontSize: 16,
-    color: "#0a0014",
+    color: "#040010",
     marginTop: 4,
   },
   heroDivider: {
@@ -467,8 +417,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 16,
-    borderWidth: 1,
   },
   payoutLabel: {
     fontFamily: "Inter_600SemiBold",
@@ -491,16 +439,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   section: { gap: 8 },
-  breakdownCard: {
-    padding: 16,
-    borderWidth: 1,
-    gap: 14,
-  },
   bar: {
     height: 10,
     flexDirection: "row",
     borderRadius: 5,
     overflow: "hidden",
+    marginBottom: 14,
   },
   legendGrid: {
     flexDirection: "row",
@@ -527,21 +471,15 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
     fontSize: 12,
   },
-  emptyCard: {
-    padding: 20,
-    borderWidth: 1,
-    alignItems: "center",
-  },
   emptyText: {
     fontFamily: "Inter_500Medium",
     fontSize: 13,
+    textAlign: "center",
   },
   earnerRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 12,
-    borderWidth: 1,
   },
   earnerRank: {
     fontFamily: "Inter_700Bold",
@@ -570,8 +508,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 16,
-    borderWidth: 1,
   },
   upsellIcon: {
     width: 40,
@@ -593,7 +529,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 14,
     borderWidth: 1,
   },
   calloutIcon: {
