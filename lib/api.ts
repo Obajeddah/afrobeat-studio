@@ -1114,6 +1114,23 @@ export async function getMe(): Promise<MeResponse> {
   return (await res.json()) as MeResponse;
 }
 
+export async function updateProfile(input: {
+  stageName?: string;
+  city?: string;
+  bio?: string;
+}): Promise<MeResponse> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/me`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Failed to update profile");
+    throw new Error(message);
+  }
+  return (await res.json()) as MeResponse;
+}
+
 export async function setMyTier(tier: string): Promise<void> {
   const res = await apiFetch(`${getApiBaseUrl()}/api/me/set-tier`, {
     method: "POST",
@@ -1183,6 +1200,33 @@ export async function uploadAudioFile(
  * Create a track record on the server for a manually uploaded file.
  * The previewMp3Url is derived from the objectPath returned by uploadAudioFile.
  */
+export async function updateMyTrack(
+  id: string,
+  patch: {
+    title?: string;
+    artistName?: string;
+    genre?: string;
+    mood?: string;
+    bpm?: number;
+    coverIndex?: number;
+    lyricsHook?: string;
+    status?: "draft" | "ready" | "live" | "distributing";
+    previewMp3Url?: string;
+  },
+): Promise<ServerTrack> {
+  const res = await apiFetch(`${getApiBaseUrl()}/api/tracks/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    const { message } = await parseError(res, "Could not update track");
+    throw new Error(message);
+  }
+  const j = (await res.json()) as { track: ServerTrack };
+  return j.track;
+}
+
 export async function createMyTrack(input: {
   title: string;
   artistName: string;
