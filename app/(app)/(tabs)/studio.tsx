@@ -204,6 +204,64 @@ export default function StudioScreen() {
             ))}
           </View>
         </View>
+
+        {/* Studio tools — Mogul */}
+        <View style={styles.section}>
+          <SectionHeader title="Studio tools" caption="Mogul plan" />
+          <Pressable
+            onPress={() => {
+              if (subscription.tier === "Mogul") {
+                router.push("/profile/voice");
+              } else {
+                router.push("/subscription");
+              }
+            }}
+            style={[
+              styles.toolRow,
+              {
+                backgroundColor: colors.glassFill,
+                borderColor: subscription.tier === "Mogul" ? colors.primary + "50" : colors.border,
+                borderRadius: colors.radius,
+                opacity: subscription.tier === "Mogul" ? 1 : 0.8,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.toolIcon,
+                {
+                  backgroundColor: subscription.tier === "Mogul"
+                    ? colors.primary + "22"
+                    : colors.glassFill,
+                },
+              ]}
+            >
+              <Feather
+                name={subscription.tier === "Mogul" ? "mic" : "lock"}
+                size={20}
+                color={subscription.tier === "Mogul" ? colors.primary : colors.mutedForeground}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={styles.toolTitleRow}>
+                <Text style={[styles.toolTitle, { color: subscription.tier === "Mogul" ? colors.foreground : colors.mutedForeground }]}>
+                  Voice &amp; Samples
+                </Text>
+                {subscription.tier !== "Mogul" && (
+                  <View style={[styles.mogulBadge, { backgroundColor: colors.primary + "22", borderColor: colors.primary + "50" }]}>
+                    <Text style={[styles.mogulBadgeText, { color: colors.primary }]}>Mogul</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={[styles.toolSub, { color: colors.mutedForeground }]}>
+                {subscription.tier === "Mogul"
+                  ? "Clone your voice · manage beat & vocal samples"
+                  : "Upgrade to clone your voice and save samples"}
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+          </Pressable>
+        </View>
       </ScrollView>
     </View>
   );
@@ -338,4 +396,11 @@ const styles = StyleSheet.create({
   genreGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   genreChip: { paddingHorizontal: 16, paddingVertical: 10, borderWidth: 1 },
   genreText: { fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  toolRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderWidth: 1 },
+  toolIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  toolTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 2 },
+  toolTitle: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  toolSub: { fontFamily: "Inter_400Regular", fontSize: 12 },
+  mogulBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, borderWidth: 1 },
+  mogulBadgeText: { fontFamily: "Inter_700Bold", fontSize: 10, letterSpacing: 0.4 },
 });

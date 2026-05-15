@@ -316,18 +316,6 @@ export default function ProfileScreen() {
             />
             <GlassDivider />
             <ListRow icon="bell" label="Notifications" toggle defaultOn />
-            <GlassDivider />
-            <ListRow
-              icon="mic"
-              label="Voice & samples"
-              caption={
-                isMogul
-                  ? "Clone your voice + manage beat/voice samples"
-                  : "Save vocal & beat ideas · clone voice on Mogul"
-              }
-              onPress={() => router.push("/profile/voice")}
-              badge={isMogul ? undefined : "Mogul"}
-            />
             {isAdmin ? (
               <>
                 <GlassDivider />
