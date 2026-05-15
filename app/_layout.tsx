@@ -7,6 +7,7 @@ import {
 } from "@expo-google-fonts/inter";
 import { ClerkLoaded, ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
+import { DarkTheme, ThemeProvider } from "@react-navigation/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -28,21 +29,40 @@ const queryClient = new QueryClient();
 // runtime via the `dev` script's EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY env var.
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
+// React Navigation paints its own background on every screen card using the
+// NavigationContainer theme — defaulting to white (DefaultTheme) unless
+// overridden. We extend DarkTheme and set background to "transparent" so the
+// card containers never paint over our AuroraBackground layer.
+const AppTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: "transparent",
+    card: "rgba(4,0,16,0.95)",
+    text: "#f0ecff",
+    border: "rgba(255,255,255,0.08)",
+    primary: "#ff2d92",
+    notification: "#ff2d92",
+  },
+};
+
 function RootLayoutNav() {
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        contentStyle: { backgroundColor: "#040010" },
-        animation: "fade",
-      }}
-    >
-      {/* Two top-level groups: (auth) for the public landing/sign-in/sign-up
-          flow, and (app) which wraps every authenticated screen behind a
-          single Clerk session check. Both are silent in the URL. */}
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="(app)" />
-    </Stack>
+    <ThemeProvider value={AppTheme}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: "transparent" },
+          animation: "fade",
+        }}
+      >
+        {/* Two top-level groups: (auth) for the public landing/sign-in/sign-up
+            flow, and (app) which wraps every authenticated screen behind a
+            single Clerk session check. Both are silent in the URL. */}
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(app)" />
+      </Stack>
+    </ThemeProvider>
   );
 }
 
