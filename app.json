@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Vyra music maker",
+    "name": "Vyramusicmaker",
     "slug": "vyramusicmaker",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -21,7 +21,7 @@
       "package": "com.vyramusicmaker.app"
     },
     "web": {
-      "favicon": "./assets/images/icon.png"
+      "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
       [

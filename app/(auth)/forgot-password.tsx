@@ -1,4 +1,4 @@
-import { useClerk, useSignIn } from "@clerk/expo";
+import { useSignIn } from "@clerk/expo";
 import { Feather } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
@@ -16,16 +16,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type RawSignIn = {
-  create: (params: { strategy: string; identifier: string }) => Promise<{ status: string }>;
-  attemptFirstFactor: (params: { strategy: string; code: string; password: string }) => Promise<{ status: string; createdSessionId?: string }>;
-  status: string;
-  createdSessionId?: string;
-};
-
 export default function ForgotPasswordScreen() {
   const { signIn, fetchStatus } = useSignIn();
-  const { setActive } = useClerk();
   const router = useRouter();
 
   const [stage, setStage] = useState<"email" | "reset">("email");
@@ -39,8 +31,9 @@ export default function ForgotPasswordScreen() {
   const [sending, setSending] = useState(false);
   const [resetting, setResetting] = useState(false);
 
-  const rawSignIn = signIn as unknown as RawSignIn;
+  const submitting = sending || resetting || fetchStatus === "fetching";
 
+  // Step 1: identify the user, then send the reset code to their email.
   const handleSendCode = async () => {
     setError(null);
     if (!email.trim()) {
@@ -49,10 +42,18 @@ export default function ForgotPasswordScreen() {
     }
     setSending(true);
     try {
-      await rawSignIn.create({
-        strategy: "reset_password_email_code",
-        identifier: email.trim().toLowerCase(),
-      });
+      // create() identifies the user without starting a specific strategy.
+      const { error: createError } = await signIn.create({ identifier: email.trim().toLowerCase() });
+      if (createError) {
+        setError(createError.message ?? "Could not find an account with that email address.");
+        return;
+      }
+      // Send the reset code to the identified user's email.
+      const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
+      if (sendError) {
+        setError(sendError.message ?? "Could not send reset email. Try again.");
+        return;
+      }
       setStage("reset");
     } catch (err) {
       setError(
@@ -65,6 +66,7 @@ export default function ForgotPasswordScreen() {
     }
   };
 
+  // Step 2: verify the code, submit the new password, then finalize the session.
   const handleReset = async () => {
     setError(null);
     if (!code.trim()) {
@@ -81,18 +83,33 @@ export default function ForgotPasswordScreen() {
     }
     setResetting(true);
     try {
-      const result = await rawSignIn.attemptFirstFactor({
-        strategy: "reset_password_email_code",
+      // Verify the emailed code. On success, signIn.status → 'needs_new_password'.
+      const { error: verifyError } = await signIn.resetPasswordEmailCode.verifyCode({
         code: code.trim(),
-        password: newPassword,
       });
-      if (result.status === "complete" && result.createdSessionId) {
-        // Activate the new session before navigating
-        await setActive({ session: result.createdSessionId });
+      if (verifyError) {
+        setError(verifyError.message ?? "Invalid code. Check your email and try again.");
+        return;
+      }
+
+      // Submit the new password. On success, signIn.status → 'complete'.
+      const { error: submitError } = await signIn.resetPasswordEmailCode.submitPassword({
+        password: newPassword,
+        signOutOfOtherSessions: false,
+      });
+      if (submitError) {
+        setError(submitError.message ?? "Could not set password. Try again.");
+        return;
+      }
+
+      // Activate the new session and navigate home.
+      if (signIn.status === "complete") {
         setSuccess(true);
-        setTimeout(() => {
-          router.replace("/(app)/(tabs)");
-        }, 800);
+        await signIn.finalize({
+          navigate: () => {
+            setTimeout(() => router.replace("/(app)/(tabs)"), 800);
+          },
+        });
       } else {
         setError("Reset didn't complete. Try requesting a new code.");
       }
@@ -105,7 +122,21 @@ export default function ForgotPasswordScreen() {
     }
   };
 
-  const submitting = sending || resetting || fetchStatus === "fetching";
+  // Resend: send a fresh code without re-identifying.
+  const handleResend = async () => {
+    setError(null);
+    setSending(true);
+    try {
+      const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
+      if (sendError) {
+        setError(sendError.message ?? "Could not resend the code. Try again.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not resend the code.");
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <View style={styles.root}>
@@ -274,7 +305,7 @@ export default function ForgotPasswordScreen() {
                 </Pressable>
 
                 <Pressable
-                  onPress={handleSendCode}
+                  onPress={handleResend}
                   style={styles.secondaryBtn}
                   hitSlop={8}
                   disabled={submitting}
