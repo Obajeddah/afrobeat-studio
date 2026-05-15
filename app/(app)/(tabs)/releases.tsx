@@ -33,10 +33,12 @@ export default function ReleasesScreen() {
   const colors = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { tracks, releases } = useApp();
+  const { tracks, releases, subscription } = useApp();
   const [filter, setFilter] = useState<TrackStatus | "all">("all");
   const [uploadVisible, setUploadVisible] = useState(false);
   const isWeb = Platform.OS === "web";
+
+  const isMogul = subscription.tier === "Mogul";
 
   const filtered = useMemo(
     () =>
@@ -45,6 +47,14 @@ export default function ReleasesScreen() {
         : tracks.filter((t) => t.status === filter),
     [tracks, filter],
   );
+
+  function handleUploadPress() {
+    if (isMogul) {
+      setUploadVisible(true);
+    } else {
+      router.push("/subscription");
+    }
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: "transparent" }]}>
@@ -61,49 +71,78 @@ export default function ReleasesScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Action row — Upload + Studio */}
-        <View style={styles.actionRow}>
-          <Pressable
+        {/* Upload a track row */}
+        <Pressable
+          style={[
+            styles.uploadBtn,
+            {
+              backgroundColor: isMogul
+                ? colors.glassFill
+                : colors.glassFill + "80",
+              borderColor: isMogul
+                ? colors.primary + "60"
+                : colors.border,
+              borderRadius: colors.radius,
+              opacity: isMogul ? 1 : 0.85,
+            },
+          ]}
+          onPress={handleUploadPress}
+        >
+          <View
             style={[
-              styles.uploadBtn,
+              styles.uploadBtnIcon,
               {
-                backgroundColor: colors.glassFill,
-                borderColor: colors.primary + "60",
-                borderRadius: colors.radius,
+                backgroundColor: isMogul
+                  ? colors.primary + "22"
+                  : colors.glassFill,
               },
             ]}
-            onPress={() => setUploadVisible(true)}
           >
-            <View
-              style={[
-                styles.uploadBtnIcon,
-                { backgroundColor: colors.primary + "22" },
-              ]}
-            >
-              <Feather name="upload-cloud" size={18} color={colors.primary} />
-            </View>
-            <View style={{ flex: 1 }}>
+            <Feather
+              name={isMogul ? "upload-cloud" : "lock"}
+              size={18}
+              color={isMogul ? colors.primary : colors.mutedForeground}
+            />
+          </View>
+
+          <View style={{ flex: 1 }}>
+            <View style={styles.uploadBtnTitleRow}>
               <Text
-                style={[styles.uploadBtnTitle, { color: colors.foreground }]}
+                style={[
+                  styles.uploadBtnTitle,
+                  { color: isMogul ? colors.foreground : colors.mutedForeground },
+                ]}
               >
                 Upload a track
               </Text>
-              <Text
-                style={[
-                  styles.uploadBtnSub,
-                  { color: colors.mutedForeground },
-                ]}
-              >
-                MP3, WAV, FLAC, OGG or AAC
-              </Text>
+              {!isMogul && (
+                <View
+                  style={[
+                    styles.mogulBadge,
+                    { backgroundColor: colors.primary + "22", borderColor: colors.primary + "50" },
+                  ]}
+                >
+                  <Text style={[styles.mogulBadgeText, { color: colors.primary }]}>
+                    Mogul
+                  </Text>
+                </View>
+              )}
             </View>
-            <Feather
-              name="chevron-right"
-              size={16}
-              color={colors.mutedForeground}
-            />
-          </Pressable>
-        </View>
+            <Text
+              style={[styles.uploadBtnSub, { color: colors.mutedForeground }]}
+            >
+              {isMogul
+                ? "MP3, WAV, FLAC, OGG or AAC"
+                : "Upgrade to Mogul to upload your own files"}
+            </Text>
+          </View>
+
+          <Feather
+            name={isMogul ? "chevron-right" : "chevron-right"}
+            size={16}
+            color={colors.mutedForeground}
+          />
+        </Pressable>
 
         {/* Distribution highlight */}
         <View
@@ -185,26 +224,18 @@ export default function ReleasesScreen() {
           ))}
         </ScrollView>
 
-        {/* List */}
+        {/* Track list */}
         {filtered.length === 0 ? (
           <EmptyState
-            icon="upload-cloud"
+            icon="music"
             title="Nothing here yet"
-            description="Create a track in the Studio, or upload your own MP3/WAV file to get started."
+            description="Create a track in the Studio to get started."
             action={
-              <View style={{ gap: 10, alignItems: "center" }}>
-                <PrimaryButton
-                  label="Upload a Track"
-                  icon="upload-cloud"
-                  onPress={() => setUploadVisible(true)}
-                />
-                <PrimaryButton
-                  label="Open Studio"
-                  icon="zap"
-                  variant="ghost"
-                  onPress={() => router.push("/create")}
-                />
-              </View>
+              <PrimaryButton
+                label="Open Studio"
+                icon="zap"
+                onPress={() => router.push("/create")}
+              />
             }
           />
         ) : (
@@ -216,10 +247,12 @@ export default function ReleasesScreen() {
         )}
       </ScrollView>
 
-      <UploadTrackModal
-        visible={uploadVisible}
-        onClose={() => setUploadVisible(false)}
-      />
+      {isMogul && (
+        <UploadTrackModal
+          visible={uploadVisible}
+          onClose={() => setUploadVisible(false)}
+        />
+      )}
     </View>
   );
 }
@@ -228,9 +261,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { paddingHorizontal: 20, gap: 18 },
 
-  actionRow: {
-    gap: 10,
-  },
   uploadBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -245,14 +275,30 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  uploadBtnTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   uploadBtnTitle: {
     fontFamily: "Inter_600SemiBold",
     fontSize: 14,
   },
+  mogulBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  mogulBadgeText: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 10,
+    letterSpacing: 0.4,
+  },
   uploadBtnSub: {
     fontFamily: "Inter_400Regular",
     fontSize: 12,
-    marginTop: 1,
+    marginTop: 2,
   },
 
   banner: {
