@@ -88,19 +88,13 @@ export default function VoiceScreen() {
 
   const handleClone = async (rec: { base64: string; mimeType: "audio/wav" | "audio/m4a" | "audio/mpeg"; durationMs: number }) => {
     if (!voiceName.trim()) {
-      Alert.alert("Name your voice", "Add a name (e.g. 'My voice') before cloning.");
-      return;
+      throw new Error("Please enter a voice name above before cloning.");
     }
     if (!consentChecked) {
-      Alert.alert(
-        "Consent required",
-        "Please confirm the recording is your own voice and you consent to it being used for AI generation.",
-      );
-      return;
+      throw new Error("Please check the consent box before continuing.");
     }
     if (rec.durationMs < 8000) {
-      Alert.alert("Too short", "ElevenLabs needs at least ~10 seconds of clean speech to learn your voice.");
-      return;
+      throw new Error("Recording too short — record at least 10 seconds of clean speech for a good clone.");
     }
     setCloning(true);
     try {
@@ -115,8 +109,6 @@ export default function VoiceScreen() {
       setVoiceName("");
       setConsentChecked(false);
       Alert.alert("Voice cloned", "Your voiceprint is ready to use in Studio.");
-    } catch (e) {
-      Alert.alert("Clone failed", e instanceof Error ? e.message : String(e));
     } finally {
       setCloning(false);
     }
@@ -124,26 +116,22 @@ export default function VoiceScreen() {
 
   const handleSample = async (rec: { base64: string; format: "wav" | "m4a" | "mp3"; durationMs: number }) => {
     if (samples.length >= sampleLimit && tier !== "Mogul") {
-      Alert.alert(
-        "Sample limit reached",
+      throw new Error(
         `Your ${tier} plan stores up to ${sampleLimit} samples. Upgrade to keep more, or delete an old one.`,
       );
-      return;
     }
     setUploading(true);
     try {
       const created = await uploadSample({
         name: sampleName.trim() || `${recordKind === "beat" ? "Beat" : "Vocal"} ${samples.length + 1}`,
         kind: recordKind,
-        durationSec: Math.round(rec.durationMs / 1000),
+        durationSec: Math.max(1, Math.round(rec.durationMs / 1000)),
         format: rec.format,
         audioBase64: rec.base64,
         subscriptionTier: tier,
       });
       setSamples((prev) => [created, ...prev]);
       setSampleName("");
-    } catch (e) {
-      Alert.alert("Upload failed", e instanceof Error ? e.message : String(e));
     } finally {
       setUploading(false);
     }
