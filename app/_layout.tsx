@@ -31,13 +31,16 @@ const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
 // React Navigation paints its own background on every screen card using the
 // NavigationContainer theme — defaulting to white (DefaultTheme) unless
-// overridden. We extend DarkTheme and set background to "transparent" so the
-// card containers never paint over our AuroraBackground layer.
+// overridden. We extend DarkTheme and set background to our deep-space colour
+// so React Navigation's internal screen-visibility layer is always dark rather
+// than the default light-grey. DO NOT set this to "transparent": that breaks
+// React Navigation's tab visibility mechanism on web (inactive tabs bleed
+// through the active one, stacking them visually).
 const AppTheme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    background: "transparent",
+    background: "#040010",
     card: "rgba(4,0,16,0.95)",
     text: "#f0ecff",
     border: "rgba(255,255,255,0.08)",
